@@ -320,9 +320,54 @@ async function placeCorners(width, height, stamp) {
     .toBuffer();
 }
 
+async function padStamp(stamp, pad) {
+  const meta = await sharp(stamp).metadata();
+  const width = (meta.width || 1) + pad * 2;
+  const height = (meta.height || 1) + pad * 2;
+  return sharp({
+    create: {
+      width,
+      height,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
+  })
+    .png()
+    .composite([layerAt(stamp, pad, pad)])
+    .toBuffer();
+}
+
+async function logoStamp(logoBuffer, maxSize, texture) {
+  let logo = await prepareLogo(logoBuffer, maxSize, maxSize);
+  if (texture === 'outline') {
+    logo = await withHalo(logo);
+    const meta = await sharp(logo).metadata();
+    if ((meta.width || 0) > maxSize || (meta.height || 0) > maxSize) {
+      logo = await prepareLogo(logo, maxSize, maxSize);
+    }
+  }
+  return applyOpacity(logo, opacityFor(texture));
+}
+
 async function buildOverlay(width, height, settings) {
-  const stampSize = Math.max(180, Math.round(Math.min(width, height) * (settings.pattern === 'center' ? 0.52 : 0.4)));
-  let stamp = await buildStamp({ ...settings, size: stampSize });
+  const minSide = Math.min(width, height);
+  const useLogo = (settings.design === 'logo' || settings.design === 'both') && settings.logoBuffer;
+  const logoOnly = settings.design === 'logo' && useLogo;
+  let stamp;
+
+  if (logoOnly) {
+    const maxSize = Math.round(minSide * (
+      settings.pattern === 'center' ? 0.72 : settings.pattern === 'corners' ? 0.24 : 0.28
+    ));
+    stamp = await logoStamp(settings.logoBuffer, Math.max(72, maxSize), settings.texture);
+    if (settings.pattern === 'tile' || settings.pattern === 'diagonal') {
+      stamp = await padStamp(stamp, Math.round(Math.max(16, maxSize * 0.22)));
+    }
+  } else {
+    const stampSize = Math.max(180, Math.round(minSide * (settings.pattern === 'center' ? 0.52 : 0.4)));
+    stamp = await buildStamp({ ...settings, size: stampSize });
+    stamp = await applyOpacity(stamp, opacityFor(settings.texture));
+  }
 
   if (settings.pattern === 'diagonal') {
     stamp = await sharp(stamp)
@@ -330,8 +375,6 @@ async function buildOverlay(width, height, settings) {
       .png()
       .toBuffer();
   }
-
-  stamp = await applyOpacity(stamp, opacityFor(settings.texture));
 
   if (settings.pattern === 'center') {
     return sharp({

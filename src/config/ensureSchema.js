@@ -103,10 +103,12 @@ async function ensureSchema() {
       texture VARCHAR(20) NOT NULL DEFAULT 'soft',
       design VARCHAR(20) NOT NULL DEFAULT 'text',
       logo_key VARCHAR(500) NULL,
+      logo_png MEDIUMBLOB NULL,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE
     )
   `);
+  await addColumn('ALTER TABLE watermark_settings ADD COLUMN logo_png MEDIUMBLOB NULL');
   try {
     await pool.query(`
       ALTER TABLE orders

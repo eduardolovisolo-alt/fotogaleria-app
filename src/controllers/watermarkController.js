@@ -26,10 +26,15 @@ async function loadLogoBuffer(logoKey) {
   }
 }
 
+function logoFromRow(row) {
+  if (row && row.logo_png && row.logo_png.length) return row.logo_png;
+  return null;
+}
+
 async function settingsForAdmin(adminId) {
   try {
     const row = await watermarkModel.findByAdmin(adminId);
-    const logoBuffer = await loadLogoBuffer(row.logo_key);
+    const logoBuffer = logoFromRow(row) || await loadLogoBuffer(row.logo_key);
     return {
       text: row.text,
       pattern: row.pattern,
@@ -51,23 +56,56 @@ async function settingsForAdmin(adminId) {
   }
 }
 
-function toPublic(row) {
+async function logoThumbDataUrl(buffer) {
+  if (!buffer || !buffer.length) return null;
+  try {
+    const jpeg = await sharp(buffer, { failOn: 'none' })
+      .rotate()
+      .resize({ width: 180, height: 180, fit: 'inside' })
+      .jpeg({ quality: 82 })
+      .toBuffer();
+    return `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+  } catch (err) {
+    console.error('watermark logo thumb error:', err);
+    return null;
+  }
+}
+
+async function toPublic(row, logoBuffer) {
+  const buffer = logoBuffer || logoFromRow(row);
   return {
     text: row.text,
     pattern: row.pattern,
     texture: row.texture,
     design: row.design,
-    hasLogo: Boolean(row.logo_key),
+    hasLogo: Boolean(buffer && buffer.length) || Boolean(row.logo_key),
+    logoReady: Boolean(buffer && buffer.length),
+    logoThumb: await logoThumbDataUrl(buffer),
   };
 }
 
 async function getSettings(req, res) {
   try {
-    const row = await watermarkModel.findByAdmin(req.user.sub);
-    res.json({ settings: toPublic(row) });
+    const current = await settingsForAdmin(req.user.sub);
+    res.json({ settings: await toPublic(current, current.logoBuffer) });
   } catch (err) {
     console.error('get watermark error:', err);
     res.status(500).json({ error: 'Error al leer la marca de agua.' });
+  }
+}
+
+async function getLogo(req, res) {
+  try {
+    const current = await settingsForAdmin(req.user.sub);
+    if (!current.logoBuffer) {
+      return res.status(404).json({ error: 'No hay un logo guardado.' });
+    }
+    res.set('Content-Type', 'image/png');
+    res.set('Cache-Control', 'no-store');
+    res.send(current.logoBuffer);
+  } catch (err) {
+    console.error('get watermark logo error:', err);
+    res.status(500).json({ error: 'Error al leer el logo.' });
   }
 }
 
@@ -77,7 +115,14 @@ async function logoPngFromUpload(file) {
   }
   return sharp(file.buffer, { failOn: 'none' })
     .rotate()
+    .toColorspace('srgb')
     .ensureAlpha()
+    .resize({
+      width: 1600,
+      height: 1600,
+      fit: 'inside',
+      withoutEnlargement: true,
+    })
     .png()
     .toBuffer();
 }
@@ -99,26 +144,28 @@ async function saveSettings(req, res) {
     });
 
     let logoKey = current.logo_key || null;
+    let logoPng = null;
+    const clearLogo = req.body.clearLogo === '1' || req.body.clearLogo === true;
     if (req.file) {
-      if (!BUCKET_NAME) {
-        return res.status(500).json({ error: 'Falta configurar el almacenamiento (R2) para guardar el logo.' });
-      }
-      let png;
       try {
-        png = await logoPngFromUpload(req.file);
+        logoPng = await logoPngFromUpload(req.file);
       } catch (err) {
         console.error('watermark logo convert error:', err);
         return res.status(400).json({ error: 'No se pudo leer el logo. Usá un PNG, JPG o WEBP válido.' });
       }
       logoKey = `watermarks/${req.user.sub}/logo.png`;
-      await r2.send(new PutObjectCommand({
-        Bucket: BUCKET_NAME,
-        Key: logoKey,
-        Body: png,
-        ContentType: 'image/png',
-      }));
-    } else if (req.body.clearLogo === '1' || req.body.clearLogo === true) {
-      logoKey = null;
+      if (BUCKET_NAME) {
+        try {
+          await r2.send(new PutObjectCommand({
+            Bucket: BUCKET_NAME,
+            Key: logoKey,
+            Body: logoPng,
+            ContentType: 'image/png',
+          }));
+        } catch (err) {
+          console.error('watermark logo r2 save error:', err);
+        }
+      }
     }
 
     const saved = await watermarkModel.upsert(req.user.sub, {
@@ -127,8 +174,14 @@ async function saveSettings(req, res) {
       texture: incoming.texture,
       design: incoming.design,
       logoKey,
+      logoPng,
+      clearLogo: req.file ? false : clearLogo,
     });
-    res.json({ settings: toPublic(saved) });
+    const logoBuffer = logoFromRow(saved) || logoPng || await loadLogoBuffer(saved.logo_key);
+    if (req.file && !(logoBuffer && logoBuffer.length)) {
+      return res.status(500).json({ error: 'El logo se recibió pero no se pudo guardar. Probá de nuevo.' });
+    }
+    res.json({ settings: await toPublic(saved, logoBuffer) });
   } catch (err) {
     console.error('save watermark error:', err);
     const message = /credentials|access|bucket|nosuch|invalidaccess/i.test(String(err.message || ''))
@@ -292,6 +345,7 @@ async function reprocessGallery(req, res) {
 
 module.exports = {
   getSettings,
+  getLogo,
   saveSettings,
   preview,
   reprocessGallery,
