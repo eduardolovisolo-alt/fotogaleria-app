@@ -2,27 +2,53 @@ function bindWatermarkAdmin(session) {
   const form = document.getElementById('watermark-form');
   if (!form || !session) return;
 
-  function watermarkPreviewUrl() {
-    const params = new URLSearchParams({
-      text: document.getElementById('wm-text').value.trim() || 'Punto Directo Media',
-      design: document.getElementById('wm-design').value,
-      pattern: document.getElementById('wm-pattern').value,
-      texture: document.getElementById('wm-texture').value,
-      t: Date.now(),
-    });
-    return `/api/watermark/preview?${params}`;
+  const logoInput = document.getElementById('wm-logo');
+  const clearLogo = document.getElementById('wm-clear-logo');
+  const logoStatus = document.getElementById('wm-logo-status');
+  let hasSavedLogo = false;
+  let previewObjectUrl = '';
+
+  function setLogoStatus(text) {
+    if (!logoStatus) return;
+    logoStatus.textContent = text || '';
+  }
+
+  function updateLogoStatus() {
+    const selected = logoInput && logoInput.files && logoInput.files[0];
+    if (clearLogo && clearLogo.checked) {
+      setLogoStatus('Se va a quitar el logo actual.');
+      return;
+    }
+    if (selected) {
+      setLogoStatus(`Se va a usar: ${selected.name}`);
+      return;
+    }
+    setLogoStatus(hasSavedLogo ? 'Hay un logo guardado. Subí otro archivo para reemplazarlo.' : 'Todavía no hay logo. Subí un PNG, JPG o WEBP.');
   }
 
   async function loadWatermarkPreview() {
     const img = document.getElementById('wm-preview');
     if (!img) return;
+    const body = new FormData();
+    body.append('text', document.getElementById('wm-text').value.trim() || 'Punto Directo Media');
+    body.append('design', document.getElementById('wm-design').value);
+    body.append('pattern', document.getElementById('wm-pattern').value);
+    body.append('texture', document.getElementById('wm-texture').value);
+    if (clearLogo && clearLogo.checked) body.append('clearLogo', '1');
+    const selected = logoInput && logoInput.files && logoInput.files[0];
+    if (selected && !(clearLogo && clearLogo.checked)) body.append('logo', selected);
+
     try {
-      const res = await fetch(watermarkPreviewUrl(), {
+      const res = await fetch('/api/watermark/preview', {
+        method: 'POST',
         headers: { Authorization: `Bearer ${session.token}` },
+        body,
       });
       if (!res.ok) throw new Error('preview');
       const blob = await res.blob();
-      img.src = URL.createObjectURL(blob);
+      if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+      previewObjectUrl = URL.createObjectURL(blob);
+      img.src = previewObjectUrl;
     } catch {
       img.removeAttribute('src');
     }
@@ -35,8 +61,11 @@ function bindWatermarkAdmin(session) {
       document.getElementById('wm-design').value = settings.design || 'text';
       document.getElementById('wm-pattern').value = settings.pattern || 'diagonal';
       document.getElementById('wm-texture').value = settings.texture || 'strong';
+      hasSavedLogo = Boolean(settings.hasLogo);
+      updateLogoStatus();
       loadWatermarkPreview();
     } catch {
+      updateLogoStatus();
       loadWatermarkPreview();
     }
   }
@@ -45,6 +74,22 @@ function bindWatermarkAdmin(session) {
     const el = document.getElementById(id);
     if (el) el.addEventListener('change', loadWatermarkPreview);
   });
+
+  if (logoInput) {
+    logoInput.addEventListener('change', () => {
+      if (logoInput.files && logoInput.files[0] && clearLogo) clearLogo.checked = false;
+      updateLogoStatus();
+      loadWatermarkPreview();
+    });
+  }
+
+  if (clearLogo) {
+    clearLogo.addEventListener('change', () => {
+      if (clearLogo.checked && logoInput) logoInput.value = '';
+      updateLogoStatus();
+      loadWatermarkPreview();
+    });
+  }
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -57,16 +102,18 @@ function bindWatermarkAdmin(session) {
     body.append('design', document.getElementById('wm-design').value);
     body.append('pattern', document.getElementById('wm-pattern').value);
     body.append('texture', document.getElementById('wm-texture').value);
-    if (document.getElementById('wm-clear-logo').checked) body.append('clearLogo', '1');
-    const logo = document.getElementById('wm-logo').files[0];
-    if (logo) body.append('logo', logo);
+    const selected = logoInput && logoInput.files && logoInput.files[0];
+    if (selected) body.append('logo', selected);
+    else if (clearLogo && clearLogo.checked) body.append('clearLogo', '1');
 
     try {
-      await apiRequest('/api/watermark', { method: 'PUT', token: session.token, body, isFormData: true });
-      document.getElementById('wm-logo').value = '';
-      document.getElementById('wm-clear-logo').checked = false;
+      const data = await apiRequest('/api/watermark', { method: 'PUT', token: session.token, body, isFormData: true });
+      if (logoInput) logoInput.value = '';
+      if (clearLogo) clearLogo.checked = false;
+      hasSavedLogo = Boolean(data && data.settings && data.settings.hasLogo);
+      updateLogoStatus();
       if (typeof showMessage === 'function') {
-        showMessage(messageEl, 'Marca de agua guardada. En cada galería elegís si se aplica.', 'success');
+        showMessage(messageEl, 'Marca de agua guardada. En cada galería podés reaplicarla a las fotos ya subidas.', 'success');
       } else {
         messageEl.textContent = 'Marca de agua guardada.';
         messageEl.className = 'message show success';
