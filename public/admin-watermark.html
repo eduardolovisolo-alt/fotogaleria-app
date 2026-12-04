@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Punto Directo Media — Marca de agua</title>
-<link rel="stylesheet" href="assets/css/style.css?v=20260920-logo" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261204-wmlogo2" />
 </head>
 <body>
   <header class="topbar">
@@ -66,8 +66,9 @@
         <div class="field" style="margin-top:14px;">
           <label for="wm-logo">Subir logo / sello (PNG, JPG o WEBP)</label>
           <input type="file" id="wm-logo" accept="image/png,image/webp,image/jpeg,.png,.jpg,.jpeg,.webp" />
+          <img id="wm-logo-thumb" class="wm-logo-thumb" alt="Logo elegido" hidden />
           <p id="wm-logo-status" class="upload-hint" style="margin-top:8px;"></p>
-          <p class="upload-hint">La vista previa se actualiza al elegir el archivo. Después guardá para usarlo en las galerías.</p>
+          <p class="upload-hint">Al elegir el archivo tiene que aparecer tu logo acá arriba y en la vista previa. Después guardá.</p>
           <label class="checkbox-field" style="margin-top:8px;">
             <input type="checkbox" id="wm-clear-logo" />
             Quitar logo actual
@@ -85,7 +86,7 @@
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
   <script src="assets/js/api.js?v=20261014-fotos2"></script>
-  <script src="assets/js/watermark-admin.js?v=20261204-wmlogo"></script>
+  <script src="assets/js/watermark-admin.js?v=20261204-wmlogo2"></script>
   <script>
     const session = getSession();
     if (!session) window.location.href = 'login.html';

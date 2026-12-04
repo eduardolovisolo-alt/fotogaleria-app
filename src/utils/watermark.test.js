@@ -100,13 +100,25 @@ async function pinkishRatio(buffer) {
     logoBuffer: tinyLogo,
   });
   const enlargedRatio = await pinkishRatio(enlarged);
-  assert.ok(enlargedRatio > 0.05, `un logo chico tiene que agrandarse, ratio=${enlargedRatio}`);
+  assert.ok(enlargedRatio > 0.15, `un logo chico tiene que agrandarse al centro, ratio=${enlargedRatio}`);
+
+  const squareLogo = await solidPng({ width: 400, height: 400, r: 255, g: 0, b: 180 });
+  const centered = await watermarkBuffer(photo, {
+    text: 'Punto Directo Media',
+    pattern: 'center',
+    texture: 'strong',
+    design: 'logo',
+    logoBuffer: squareLogo,
+  });
+  const centeredRatio = await pinkishRatio(centered);
+  assert.ok(centeredRatio > 0.2, `al centro el logo tiene que verse grande, ratio=${centeredRatio}`);
 
   console.log('watermark.test.js ok', {
     logoRatio: Number(logoRatio.toFixed(3)),
     bothRatio: Number(bothRatio.toFixed(3)),
     enlargedRatio: Number(enlargedRatio.toFixed(3)),
     jpegRatio: Number(jpegRatio.toFixed(3)),
+    centeredRatio: Number(centeredRatio.toFixed(3)),
   });
 })().catch((err) => {
   console.error(err);
