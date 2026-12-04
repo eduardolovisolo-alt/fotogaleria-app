@@ -64,8 +64,10 @@
           </div>
         </div>
         <div class="field" style="margin-top:14px;">
-          <label for="wm-logo">Subir logo / sello (PNG o WEBP)</label>
-          <input type="file" id="wm-logo" accept="image/png,image/webp,image/jpeg" />
+          <label for="wm-logo">Subir logo / sello (PNG, JPG o WEBP)</label>
+          <input type="file" id="wm-logo" accept="image/png,image/webp,image/jpeg,.png,.jpg,.jpeg,.webp" />
+          <p id="wm-logo-status" class="upload-hint" style="margin-top:8px;"></p>
+          <p class="upload-hint">La vista previa se actualiza al elegir el archivo. Después guardá para usarlo en las galerías.</p>
           <label class="checkbox-field" style="margin-top:8px;">
             <input type="checkbox" id="wm-clear-logo" />
             Quitar logo actual
@@ -83,7 +85,7 @@
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
   <script src="assets/js/api.js?v=20261014-fotos2"></script>
-  <script src="assets/js/watermark-admin.js?v=20260919-ux2"></script>
+  <script src="assets/js/watermark-admin.js?v=20261204-wmlogo"></script>
   <script>
     const session = getSession();
     if (!session) window.location.href = 'login.html';

@@ -188,6 +188,31 @@ async function applyOpacity(input, opacity) {
   return sharp(data, { raw: info }).png().toBuffer();
 }
 
+function clampOffset(value, max) {
+  if (!Number.isFinite(value) || max <= 0) return 0;
+  return Math.max(0, Math.min(max, Math.round(value)));
+}
+
+function layerAt(input, left, top) {
+  return { input, left: Math.max(0, Math.round(left)), top: Math.max(0, Math.round(top)) };
+}
+
+async function prepareLogo(logoBuffer, maxWidth, maxHeight) {
+  const width = Math.max(8, Math.round(maxWidth));
+  const height = Math.max(8, Math.round(maxHeight));
+  return sharp(logoBuffer, { failOn: 'none' })
+    .rotate()
+    .ensureAlpha()
+    .resize({
+      width,
+      height,
+      fit: 'inside',
+      withoutEnlargement: false,
+    })
+    .png()
+    .toBuffer();
+}
+
 async function withHalo(textPng) {
   const meta = await sharp(textPng).ensureAlpha().metadata();
   const halo = await sharp(textPng)
@@ -209,12 +234,21 @@ async function withHalo(textPng) {
   })
     .png()
     .composite([
-      { input: halo, left: x + 2, top: y + 2 },
-      { input: halo, left: x - 1, top: y - 1 },
-      { input: halo, left: x + 1, top: y - 1 },
-      { input: textPng, left: x, top: y },
+      layerAt(halo, x + 2, y + 2),
+      layerAt(halo, Math.max(0, x - 1), Math.max(0, y - 1)),
+      layerAt(halo, x + 1, Math.max(0, y - 1)),
+      layerAt(textPng, x, y),
     ])
     .toBuffer();
+}
+
+async function centeredLayer(input, canvasWidth, canvasHeight, { top } = {}) {
+  const meta = await sharp(input).metadata();
+  const width = meta.width || 1;
+  const height = meta.height || 1;
+  const left = clampOffset((canvasWidth - width) / 2, canvasWidth - width);
+  const y = top == null ? (canvasHeight - height) / 2 : top;
+  return layerAt(input, left, clampOffset(y, canvasHeight - height));
 }
 
 async function buildStamp({ text, design, texture, logoBuffer, size = 420 }) {
@@ -225,22 +259,31 @@ async function buildStamp({ text, design, texture, logoBuffer, size = 420 }) {
   const stampHeight = useText && !useLogo ? Math.max(72, Math.round(size * 0.46)) : size;
 
   if (useLogo) {
-    const logo = await sharp(logoBuffer)
-      .resize({ width: Math.round(size * 0.42), withoutEnlargement: true })
-      .png()
-      .toBuffer();
-    layers.push({
-      input: logo,
-      gravity: useText ? 'north' : 'center',
-      top: useText ? 28 : undefined,
-    });
+    const ratio = useText ? 0.52 : 0.9;
+    const maxW = Math.round(stampWidth * ratio);
+    const maxH = Math.round(stampHeight * (useText ? 0.5 : ratio));
+    let logo = await prepareLogo(logoBuffer, maxW, maxH);
+    if (texture === 'outline') {
+      logo = await withHalo(logo);
+      const haloMeta = await sharp(logo).metadata();
+      if ((haloMeta.width || 0) > maxW || (haloMeta.height || 0) > maxH) {
+        logo = await prepareLogo(logo, maxW, maxH);
+      }
+    }
+    layers.push(await centeredLayer(logo, stampWidth, stampHeight, {
+      top: useText ? 10 : undefined,
+    }));
   }
 
   if (useText) {
     const boxWidth = useLogo ? size : Math.max(160, stampWidth - 16);
     const boxHeight = useLogo ? Math.max(48, Math.round(size * 0.28)) : Math.max(48, stampHeight - 12);
     const textPng = await withHalo(await renderTextPng(text, boxWidth, boxHeight, texture));
-    layers.push({ input: textPng, gravity: useLogo ? 'south' : 'center' });
+    const textMeta = await sharp(textPng).metadata();
+    const top = useLogo
+      ? stampHeight - (textMeta.height || boxHeight) - 8
+      : (stampHeight - (textMeta.height || boxHeight)) / 2;
+    layers.push(await centeredLayer(textPng, stampWidth, stampHeight, { top }));
   }
 
   return sharp({
@@ -335,16 +378,25 @@ async function lastResortWatermark(buffer, settings) {
   if (!meta.width || !meta.height) {
     throw new Error('La foto no tiene un tamaño válido.');
   }
-  const stamp = await renderBitmapTextPng(settings.text, 360, 90, settings.texture);
-  const faded = await applyOpacity(stamp, 0.62);
-  let tile = faded;
+  let stamp = null;
+  if (settings.logoBuffer && settings.design !== 'text') {
+    try {
+      stamp = await applyOpacity(await prepareLogo(settings.logoBuffer, 240, 240), 0.62);
+    } catch {
+      stamp = null;
+    }
+  }
+  if (!stamp) {
+    stamp = await applyOpacity(await renderBitmapTextPng(settings.text, 360, 90, settings.texture), 0.62);
+  }
+  let tile = stamp;
   try {
-    tile = await sharp(faded)
+    tile = await sharp(stamp)
       .rotate(30, { background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .png()
       .toBuffer();
   } catch {
-    tile = faded;
+    tile = stamp;
   }
   return sharp(buffer)
     .rotate()
@@ -413,6 +465,7 @@ async function previewWatermark(rawSettings) {
 module.exports = {
   DEFAULTS,
   normalizeSettings,
+  prepareLogo,
   watermarkBuffer,
   previewWatermark,
 };

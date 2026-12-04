@@ -9,5 +9,6 @@ const router = express.Router();
 router.get('/', protect, requireStaff, watermarkController.getSettings);
 router.put('/', protect, requireStaff, upload.single('logo'), watermarkController.saveSettings);
 router.get('/preview', protect, requireStaff, watermarkController.preview);
+router.post('/preview', protect, requireStaff, upload.single('logo'), watermarkController.preview);
 
 module.exports = router;
