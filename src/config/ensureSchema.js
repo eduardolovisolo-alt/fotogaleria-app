@@ -110,11 +110,13 @@ async function ensureSchema() {
       price DECIMAL(10,2) NOT NULL DEFAULT 0,
       active TINYINT(1) NOT NULL DEFAULT 1,
       sort_order INT NOT NULL DEFAULT 0,
+      image_keys TEXT NULL,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE
     )
   `);
+  await addColumn('ALTER TABLE products ADD COLUMN image_keys TEXT NULL');
   await pool.query(`
     CREATE TABLE IF NOT EXISTS order_products (
       id INT AUTO_INCREMENT PRIMARY KEY,

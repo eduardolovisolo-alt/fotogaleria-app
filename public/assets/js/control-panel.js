@@ -180,16 +180,22 @@ function bindControlPanel(session) {
     const list = document.getElementById('product-list');
     const empty = document.getElementById('product-empty');
     empty.style.display = products.length ? 'none' : 'block';
-    list.innerHTML = products.map((product) => `
+    list.innerHTML = products.map((product) => {
+      const thumb = (product.imageUrls && product.imageUrls[0])
+        ? `<img class="product-row-thumb" src="${product.imageUrls[0]}" alt="" />`
+        : '<div class="product-row-thumb"></div>';
+      return `
       <div class="product-row" data-product="${product.id}">
+        ${thumb}
         <div>
           <h3>${product.name}${product.active ? '' : ' <span class="badge private">Oculto</span>'}</h3>
-          <p>${product.description || ''} · $${money(product.price)}</p>
+          <p>${product.description || ''} · $${money(product.price)}${(product.imageUrls || []).length ? ` · ${product.imageUrls.length} foto${product.imageUrls.length === 1 ? '' : 's'}` : ''}</p>
         </div>
         <button type="button" class="secondary" data-edit="${product.id}">Editar</button>
         <button type="button" class="secondary" data-delete-product="${product.id}">Eliminar</button>
       </div>
-    `).join('');
+    `;
+    }).join('');
     list.querySelectorAll('[data-edit]').forEach((btn) => {
       btn.addEventListener('click', () => fillProductForm(products.find((p) => Number(p.id) === Number(btn.dataset.edit))));
     });
@@ -199,24 +205,84 @@ function bindControlPanel(session) {
   }
 
   let editingProductId = null;
+  let pendingProductFiles = [];
+  let existingProductImages = [];
+
+  function renderProductImagePreviews() {
+    const box = document.getElementById('product-image-previews');
+    if (!box) return;
+    const existing = existingProductImages.map((item) => `
+      <div class="product-image-thumb">
+        <img src="${item.url}" alt="" />
+        <button type="button" data-remove-key="${item.key}" title="Quitar">✕</button>
+      </div>
+    `).join('');
+    const pending = pendingProductFiles.map((file, index) => `
+      <div class="product-image-thumb">
+        <img src="${URL.createObjectURL(file)}" alt="" />
+        <button type="button" data-remove-pending="${index}" title="Quitar">✕</button>
+      </div>
+    `).join('');
+    box.innerHTML = existing + pending;
+    box.querySelectorAll('[data-remove-key]').forEach((btn) => {
+      btn.addEventListener('click', () => removeExistingProductImage(btn.dataset.removeKey));
+    });
+    box.querySelectorAll('[data-remove-pending]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        pendingProductFiles.splice(Number(btn.dataset.removePending), 1);
+        renderProductImagePreviews();
+      });
+    });
+  }
+
+  async function removeExistingProductImage(key) {
+    if (!editingProductId) return;
+    try {
+      const { product } = await apiRequest(`/api/products/${editingProductId}/images`, {
+        method: 'DELETE',
+        token: session.token,
+        body: { key },
+      });
+      existingProductImages = (product.imageKeys || []).map((imageKey, i) => ({
+        key: imageKey,
+        url: (product.imageUrls || [])[i] || '',
+      }));
+      renderProductImagePreviews();
+      loadProducts();
+    } catch (err) {
+      if (typeof showMessage === 'function') {
+        showMessage(document.getElementById('product-message'), err.message, 'error');
+      }
+    }
+  }
 
   function fillProductForm(product) {
     if (!product) return;
     editingProductId = product.id;
+    pendingProductFiles = [];
+    existingProductImages = (product.imageKeys || []).map((key, i) => ({
+      key,
+      url: (product.imageUrls || [])[i] || '',
+    }));
     document.getElementById('product-name').value = product.name || '';
     document.getElementById('product-description').value = product.description || '';
     document.getElementById('product-price').value = product.price || '';
     document.getElementById('product-active').checked = product.active !== false;
+    document.getElementById('product-images').value = '';
     document.getElementById('product-save-btn').textContent = 'Guardar cambios';
+    renderProductImagePreviews();
     showTab('products');
     document.getElementById('product-name').focus();
   }
 
   function resetProductForm() {
     editingProductId = null;
+    pendingProductFiles = [];
+    existingProductImages = [];
     document.getElementById('product-form').reset();
     document.getElementById('product-active').checked = true;
     document.getElementById('product-save-btn').textContent = 'Agregar producto';
+    renderProductImagePreviews();
   }
 
   async function loadProducts() {
@@ -243,6 +309,26 @@ function bindControlPanel(session) {
     }
   }
 
+  document.getElementById('product-images').addEventListener('change', (e) => {
+    const files = Array.from(e.target.files || []);
+    const remaining = Math.max(0, 8 - existingProductImages.length - pendingProductFiles.length);
+    pendingProductFiles = pendingProductFiles.concat(files.slice(0, remaining));
+    e.target.value = '';
+    renderProductImagePreviews();
+  });
+
+  async function uploadPendingProductImages(productId) {
+    if (!pendingProductFiles.length) return;
+    const formData = new FormData();
+    pendingProductFiles.forEach((file) => formData.append('images', file));
+    await apiRequest(`/api/products/${productId}/images`, {
+      method: 'POST',
+      token: session.token,
+      body: formData,
+      isFormData: true,
+    });
+  }
+
   document.getElementById('product-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = document.getElementById('product-save-btn');
@@ -255,11 +341,14 @@ function bindControlPanel(session) {
       active: document.getElementById('product-active').checked,
     };
     try {
+      let productId = editingProductId;
       if (editingProductId) {
         await apiRequest(`/api/products/${editingProductId}`, { method: 'PUT', token: session.token, body });
       } else {
-        await apiRequest('/api/products', { method: 'POST', token: session.token, body });
+        const created = await apiRequest('/api/products', { method: 'POST', token: session.token, body });
+        productId = created.product && created.product.id;
       }
+      if (productId) await uploadPendingProductImages(productId);
       resetProductForm();
       if (typeof showMessage === 'function') {
         showMessage(messageEl, 'Producto guardado.', 'success');

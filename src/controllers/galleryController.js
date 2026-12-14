@@ -11,6 +11,7 @@ const {
   galleryPricingFromRow,
 } = require('../utils/pricing');
 const productModel = require('../models/productModel');
+const { withImageUrls } = require('./productController');
 const { r2, BUCKET_NAME } = require('../config/r2');
 const { DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const { withSignedUrls } = require('./photoController');
@@ -124,7 +125,9 @@ async function getGalleryInfo(req, res) {
   const whatsappNumber = ownerApproved ? await userModel.getWhatsAppForUser(owner) : null;
   const products = locked
     ? []
-    : (await productModel.findByAdmin(gallery.admin_id, { activeOnly: true })).map(productModel.serialize);
+    : await Promise.all(
+      (await productModel.findByAdmin(gallery.admin_id, { activeOnly: true })).map(withImageUrls)
+    );
   const pricing = galleryPricingFromRow(gallery);
   res.json({
     gallery: {

@@ -77,6 +77,33 @@ function packageHardCap(gallery) {
   return pricing.selectionLimit;
 }
 
+function packageQuota(gallery, selectedCount = 0) {
+  const pricing = galleryPricingFromRow(gallery);
+  if (pricing.saleMode !== 'package' || !pricing.selectionLimit) return null;
+  const included = pricing.selectionLimit;
+  const count = Math.max(0, parseInt(selectedCount, 10) || 0);
+  const used = Math.min(count, included);
+  const extras = Math.max(0, count - included);
+  const extraPrice = Number(pricing.extraPhotoPrice) || 0;
+  return {
+    included,
+    used,
+    extras,
+    extraPrice,
+    allowsExtras: extraPrice > 0,
+    remaining: Math.max(0, included - count),
+    percent: Math.min(100, Math.round((used / included) * 100)),
+    reached: count >= included,
+  };
+}
+
+function crossedPackageIncluded(previousCount, nextCount, gallery) {
+  const quota = packageQuota(gallery, nextCount);
+  if (!quota) return false;
+  const prev = Math.max(0, parseInt(previousCount, 10) || 0);
+  return prev < quota.included && nextCount >= quota.included;
+}
+
 function quotePhotoOrder(pricePerPhoto, count, tiers) {
   const unit = Number(pricePerPhoto) || 0;
   const qty = Number(count) || 0;
@@ -163,6 +190,8 @@ module.exports = {
   parseDiscountTiers,
   galleryPricingFromRow,
   packageHardCap,
+  packageQuota,
+  crossedPackageIncluded,
   quotePhotoOrder,
   normalizeProductLines,
   quoteGalleryOrder,

@@ -2,6 +2,8 @@ const assert = require('assert');
 const {
   normalizeSaleMode,
   packageHardCap,
+  packageQuota,
+  crossedPackageIncluded,
   quotePhotoOrder,
   quoteGalleryOrder,
 } = require('./pricing');
@@ -57,5 +59,16 @@ assert.strictEqual(withProducts.grandTotal, 95000);
 assert.strictEqual(packageHardCap({ saleMode: 'package', selectionLimit: 40 }), 40);
 assert.strictEqual(packageHardCap({ saleMode: 'package', selectionLimit: 40, extraPhotoPrice: 2500 }), null);
 assert.strictEqual(packageHardCap({ saleMode: 'individual', selectionLimit: 40 }), null);
+
+const quota = packageQuota({ saleMode: 'package', selectionLimit: 50, extraPhotoPrice: 5000 }, 50);
+assert.strictEqual(quota.included, 50);
+assert.strictEqual(quota.used, 50);
+assert.strictEqual(quota.extras, 0);
+assert.strictEqual(quota.reached, true);
+assert.strictEqual(quota.allowsExtras, true);
+assert.strictEqual(crossedPackageIncluded(49, 50, { saleMode: 'package', selectionLimit: 50 }), true);
+assert.strictEqual(crossedPackageIncluded(50, 51, { saleMode: 'package', selectionLimit: 50 }), false);
+assert.strictEqual(crossedPackageIncluded(0, 50, { saleMode: 'package', selectionLimit: 50 }), true);
+assert.strictEqual(crossedPackageIncluded(10, 20, { saleMode: 'individual', selectionLimit: 50 }), false);
 
 console.log('pricing tests ok');

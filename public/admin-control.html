@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Punto Directo Media — Panel de control</title>
-<link rel="stylesheet" href="assets/css/style.css?v=20261214-panel2" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261214-offer" />
 </head>
 <body>
   <header class="topbar">
@@ -100,7 +100,7 @@
     </section>
 
     <section class="panel-section" id="tab-products" hidden>
-      <p class="subtitle" style="margin-top:0;">Agregá fotolibros, copias impresas u otros extras. El cliente los suma en el checkout de cualquier galería.</p>
+      <p class="subtitle" style="margin-top:0;">Agregá fotolibros, copias impresas u otros extras. Se ven en la galería del cliente, con foto o carrusel, y se suman al confirmar el pedido.</p>
       <div class="create-panel">
         <div id="product-message" class="message"></div>
         <form id="product-form">
@@ -111,6 +111,12 @@
           <div class="field" style="margin-top:14px;">
             <label for="product-description">Descripción (opcional)</label>
             <input type="text" id="product-description" maxlength="500" placeholder="Ej: Tapa dura, 30 páginas" />
+          </div>
+          <div class="field" style="margin-top:14px;">
+            <label for="product-images">Fotos del producto (opcional, hasta 8)</label>
+            <input type="file" id="product-images" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple />
+            <p class="upload-hint">Si cargás varias, en la galería se ven en un carrusel.</p>
+            <div class="product-image-previews" id="product-image-previews"></div>
           </div>
           <div class="inline-fields" style="margin-top:14px;">
             <div class="field">
@@ -133,9 +139,9 @@
   </main>
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
-  <script src="assets/js/api.js?v=20261214-panel"></script>
+  <script src="assets/js/api.js?v=20261214-offer"></script>
   <script src="assets/js/watermark-admin.js?v=20261204-wmlogo2"></script>
-  <script src="assets/js/control-panel.js?v=20261214-panel"></script>
+  <script src="assets/js/control-panel.js?v=20261214-offer"></script>
   <script>
     const session = getSession();
     if (!session) window.location.href = 'login.html';
