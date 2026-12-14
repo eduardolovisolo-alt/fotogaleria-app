@@ -70,7 +70,17 @@ async function sendPasswordResetEmail(to, resetUrl) {
   });
 }
 
-async function sendOrderNotificationToPhotographer({ to, photographerName, clientName, clientEmail, clientPhone, order, gallery, photoNames, adminUrl }) {
+function productsHtml(products) {
+  const list = Array.isArray(products) ? products : [];
+  if (!list.length) return '';
+  return `<p><strong>Productos extra</strong></p><ul>${list.map((item) => {
+    const qty = Number(item.quantity) || 1;
+    const name = escapeHtml(item.name || '');
+    return `<li>${qty} × ${name}</li>`;
+  }).join('')}</ul>`;
+}
+
+async function sendOrderNotificationToPhotographer({ to, photographerName, clientName, clientEmail, clientPhone, order, gallery, photoNames, products, adminUrl }) {
   const photosHtml = photoNames.length
     ? `<ul>${photoNames.map((name) => `<li>${escapeHtml(name)}</li>`).join('')}</ul>`
     : '<p>Sin detalle de archivos.</p>';
@@ -90,12 +100,13 @@ async function sendOrderNotificationToPhotographer({ to, photographerName, clien
         <strong>Total:</strong> $${formatMoney(order.total_amount)}
       </p>
       ${photosHtml}
+      ${productsHtml(products)}
       ${adminUrl ? `<p><a href="${escapeHtml(adminUrl)}">Ver el pedido en el panel</a></p>` : ''}
     `,
   });
 }
 
-async function sendOrderConfirmationToClient({ to, clientName, order, gallery, photoNames, downloadUrl }) {
+async function sendOrderConfirmationToClient({ to, clientName, order, gallery, photoNames, products, downloadUrl }) {
   const photosHtml = photoNames.length
     ? `<ul>${photoNames.map((name) => `<li>${escapeHtml(name)}</li>`).join('')}</ul>`
     : '';
@@ -116,6 +127,7 @@ async function sendOrderConfirmationToClient({ to, clientName, order, gallery, p
     html: `
       <p>Hola ${escapeHtml(clientName)},</p>
       <p>Recibimos tu pedido de <strong>${order.photo_count}</strong> foto(s) de <strong>${escapeHtml(gallery.name)}</strong>.</p>
+      ${productsHtml(products)}
       <p><strong>Total:</strong> $${formatMoney(order.total_amount)}</p>
       ${accessHtml}
       ${photosHtml}

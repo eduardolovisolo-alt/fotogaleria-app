@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Punto Directo Media — Confirmar selección</title>
-<link rel="stylesheet" href="assets/css/style.css?v=20260920-logo" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261214-panel" />
 </head>
 <body>
   <header class="topbar">
@@ -26,14 +26,24 @@
     <div class="gallery-grid" id="checkout-grid"></div>
 
     <div class="create-panel" style="margin-top:24px;">
+      <div id="products-box" class="product-list" style="margin-bottom:18px;"></div>
+
       <div id="total-row" style="display:none; flex-direction:column; gap:6px; margin-bottom:18px;">
         <div style="display:flex; justify-content:space-between; color:var(--text-muted); font-size:0.92rem;">
           <span id="subtotal-label">Subtotal</span>
           <span id="subtotal-amount"></span>
         </div>
+        <div id="extras-row" style="display:none; justify-content:space-between; color:var(--text-muted); font-size:0.92rem;">
+          <span id="extras-label">Fotos extra</span>
+          <span id="extras-amount"></span>
+        </div>
         <div id="discount-row" style="display:none; justify-content:space-between; color:var(--success); font-size:0.92rem;">
           <span id="discount-label">Descuento</span>
           <span id="discount-amount"></span>
+        </div>
+        <div id="products-total-row" style="display:none; justify-content:space-between; color:var(--text-muted); font-size:0.92rem;">
+          <span>Productos extra</span>
+          <span id="products-total-amount"></span>
         </div>
         <div style="display:flex; justify-content:space-between; font-size:1.1rem;">
           <span>Total</span>
@@ -80,7 +90,7 @@
   </main>
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
-  <script src="assets/js/api.js?v=20261014-fotos2"></script>
+  <script src="assets/js/api.js?v=20261214-panel"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const slug = params.get('slug');
@@ -97,9 +107,10 @@
       return galleryToken ? { 'X-Gallery-Token': galleryToken } : {};
     }
 
-    let pricePerPhoto = 0;
-    let discountTiers = [];
+    let gallerySettings = {};
     let selectedPhotos = [];
+    let availableProducts = [];
+    let productQty = {};
     let galleryName = '';
     let photographerWhatsApp = '';
 
@@ -115,8 +126,8 @@
           ? gallery.photographer.whatsappNumber
           : '';
         document.getElementById('gallery-name').textContent = gallery.name;
-        pricePerPhoto = Number(gallery.pricePerPhoto) || 0;
-        discountTiers = gallery.discountTiers || [];
+        gallerySettings = gallery;
+        availableProducts = gallery.products || [];
 
         const { selectedPhotoIds } = await apiRequest(
           `${galleryApi}/selections/mine?clientToken=${encodeURIComponent(clientToken)}`,
@@ -133,6 +144,7 @@
         const { photos } = await apiRequest(`${galleryApi}/photos`, { extraHeaders: galleryHeaders() });
         selectedPhotos = photos.filter((p) => selectedPhotoIds.some((id) => Number(id) === Number(p.id)));
         renderPhotos();
+        renderProducts();
         renderTotal();
       } catch (err) {
         document.getElementById('checkout-view').innerHTML = `<p class="empty-state">${err.message}</p>`;
@@ -149,22 +161,83 @@
       `).join('');
     }
 
+    function selectedProductLines() {
+      return availableProducts
+        .map((product) => ({
+          productId: product.id,
+          name: product.name,
+          quantity: Number(productQty[product.id]) || 0,
+          unitPrice: Number(product.price) || 0,
+        }))
+        .filter((line) => line.quantity > 0);
+    }
+
+    function renderProducts() {
+      const box = document.getElementById('products-box');
+      if (!availableProducts.length) {
+        box.innerHTML = '';
+        return;
+      }
+      box.innerHTML = `<h2 style="margin:0 0 10px; font-size:1rem;">Productos extra</h2>` + availableProducts.map((product) => `
+        <div class="product-qty">
+          <div>
+            <strong>${product.name}</strong>
+            ${product.description ? `<p class="meta" style="margin:2px 0 0;">${product.description}</p>` : ''}
+            <p class="meta" style="margin:2px 0 0;">$${Number(product.price).toLocaleString('es-AR')}</p>
+          </div>
+          <label>
+            Cantidad
+            <input type="number" min="0" step="1" value="${productQty[product.id] || 0}" data-product="${product.id}" />
+          </label>
+        </div>
+      `).join('');
+      box.querySelectorAll('[data-product]').forEach((input) => {
+        input.addEventListener('input', () => {
+          productQty[input.dataset.product] = Math.max(0, parseInt(input.value, 10) || 0);
+          renderTotal();
+        });
+      });
+    }
+
     function renderTotal() {
-      const quote = typeof quotePhotoOrder === 'function'
-        ? quotePhotoOrder(pricePerPhoto, selectedPhotos.length, discountTiers)
-        : { total: pricePerPhoto * selectedPhotos.length, subtotal: pricePerPhoto * selectedPhotos.length, percent: 0, discount: 0 };
-      document.getElementById('total-row').style.display = pricePerPhoto ? 'flex' : 'none';
-      document.getElementById('subtotal-label').textContent = `Subtotal (${quote.qty} foto${quote.qty === 1 ? '' : 's'})`;
-      document.getElementById('subtotal-amount').textContent = `$${quote.subtotal.toLocaleString('es-AR')}`;
+      const quote = typeof quoteGalleryOrder === 'function'
+        ? quoteGalleryOrder(gallerySettings, selectedPhotos.length, selectedProductLines())
+        : { total: 0, subtotal: 0, percent: 0, discount: 0, grandTotal: 0, extras: 0, productsTotal: 0, mode: 'individual', qty: selectedPhotos.length };
+      const hasAmount = Number(quote.grandTotal) > 0 || Number(quote.subtotal) > 0 || Number(quote.productsTotal) > 0;
+      document.getElementById('total-row').style.display = hasAmount ? 'flex' : 'none';
+      if (quote.mode === 'package') {
+        document.getElementById('subtotal-label').textContent = quote.packagePrice
+          ? `Paquete (${Math.min(quote.qty, quote.included || quote.qty)} fotos)`
+          : `Fotos del paquete (${Math.min(quote.qty, quote.included || quote.qty)})`;
+        document.getElementById('subtotal-amount').textContent = `$${(quote.packagePrice || 0).toLocaleString('es-AR')}`;
+      } else {
+        document.getElementById('subtotal-label').textContent = `Subtotal (${quote.qty} foto${quote.qty === 1 ? '' : 's'})`;
+        document.getElementById('subtotal-amount').textContent = `$${Number(quote.subtotal || 0).toLocaleString('es-AR')}`;
+      }
+      const extrasRow = document.getElementById('extras-row');
+      if (quote.mode === 'package' && quote.extras) {
+        extrasRow.style.display = 'flex';
+        document.getElementById('extras-label').textContent = `${quote.extras} foto${quote.extras === 1 ? '' : 's'} extra`;
+        document.getElementById('extras-amount').textContent = `$${Number(quote.extrasTotal || 0).toLocaleString('es-AR')}`;
+      } else {
+        extrasRow.style.display = 'none';
+      }
       const discountRow = document.getElementById('discount-row');
       if (quote.percent) {
         discountRow.style.display = 'flex';
         document.getElementById('discount-label').textContent = `Descuento ${quote.percent}%`;
-        document.getElementById('discount-amount').textContent = `−$${quote.discount.toLocaleString('es-AR')}`;
+        document.getElementById('discount-amount').textContent = `−$${Number(quote.discount).toLocaleString('es-AR')}`;
       } else {
         discountRow.style.display = 'none';
       }
-      document.getElementById('total-amount').textContent = `$${quote.total.toLocaleString('es-AR')}`;
+      const productsRow = document.getElementById('products-total-row');
+      if (quote.productsTotal) {
+        productsRow.style.display = 'flex';
+        document.getElementById('products-total-amount').textContent = `$${Number(quote.productsTotal).toLocaleString('es-AR')}`;
+      } else {
+        productsRow.style.display = 'none';
+      }
+      document.getElementById('total-amount').textContent = `$${Number(quote.grandTotal).toLocaleString('es-AR')}`;
     }
 
     function openOrderWhatsApp(order, photoNames, name, email, phone, downloadUrl) {
@@ -173,6 +246,10 @@
       const photoLines = names.length
         ? names.map((item) => `• ${typeof item === 'string' ? item : (item.file_name || item.fileName || '')}`).join('\n')
         : `• ${order.photo_count} foto(s)`;
+      const productLines = (order.products || selectedProductLines()).filter((item) => (item.quantity || 0) > 0);
+      const productText = productLines.length
+        ? `\nProductos extra:\n${productLines.map((item) => `• ${item.quantity} × ${item.name}`).join('\n')}`
+        : '';
       const total = Number(order.total_amount) > 0
         ? `\nTotal: $${Number(order.total_amount).toLocaleString('es-AR')}`
         : '';
@@ -185,6 +262,7 @@
         `Galería: ${galleryName || order.gallery_name || ''}`,
         `Fotos (${order.photo_count}):`,
         photoLines,
+        productText,
         total,
         '',
         `Nombre: ${name}`,
@@ -214,7 +292,13 @@
         const { order, photos, photographerWhatsApp: orderWhatsApp } = await apiRequest(`${galleryApi}/orders`, {
           method: 'POST',
           extraHeaders: galleryHeaders(),
-          body: { clientToken, clientName, clientEmail, clientPhone },
+          body: {
+            clientToken,
+            clientName,
+            clientEmail,
+            clientPhone,
+            products: selectedProductLines().map((line) => ({ productId: line.productId, quantity: line.quantity })),
+          },
         });
 
         const downloadUrl = orderAccessUrl(order);
@@ -224,7 +308,7 @@
         document.getElementById('order-pin').textContent = order.access_pin || '—';
         document.getElementById('order-link').value = downloadUrl;
         document.getElementById('open-order-link').href = downloadUrl || '#';
-        document.getElementById('order-summary').textContent = pricePerPhoto
+        document.getElementById('order-summary').textContent = Number(order.total_amount)
           ? `${order.photo_count} foto(s) por $${Number(order.total_amount).toLocaleString('es-AR')}`
           : `${order.photo_count} foto(s)`;
 

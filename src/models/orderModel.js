@@ -1,5 +1,5 @@
 const pool = require('../config/db');
-const { quotePhotoOrder, parseDiscountTiers } = require('../utils/pricing');
+const { quoteGalleryOrder } = require('../utils/pricing');
 const { generateDownloadToken, generateAccessPin } = require('../utils/orderAccess');
 
 async function ensureCredentials(order) {
@@ -23,10 +23,10 @@ async function create({
   clientEmail,
   clientPhone,
   photoIds,
-  pricePerPhoto,
-  discountTiers,
+  gallery,
+  products,
 }) {
-  const quote = quotePhotoOrder(pricePerPhoto, photoIds.length, parseDiscountTiers(discountTiers));
+  const quote = quoteGalleryOrder(gallery, photoIds.length, products);
   const itemPrice = photoIds.length
     ? Math.round((quote.total / photoIds.length) * 100) / 100
     : 0;
@@ -35,8 +35,8 @@ async function create({
 
   const [result] = await pool.query(
     `INSERT INTO orders
-      (gallery_id, client_token, client_name, client_email, client_phone, photo_count, total_amount, discount_percent, download_token, access_pin)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (gallery_id, client_token, client_name, client_email, client_phone, photo_count, total_amount, discount_percent, sale_mode, extra_photo_count, download_token, access_pin)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       galleryId,
       clientToken,
@@ -44,8 +44,10 @@ async function create({
       clientEmail,
       clientPhone || null,
       photoIds.length,
-      quote.total,
+      quote.grandTotal,
       quote.percent,
+      quote.mode,
+      quote.extras || 0,
       downloadToken,
       accessPin,
     ]
@@ -56,6 +58,12 @@ async function create({
     await pool.query(
       'INSERT INTO order_items (order_id, photo_id, price) VALUES (?, ?, ?)',
       [orderId, photoId, itemPrice]
+    );
+  }
+  for (const line of quote.products) {
+    await pool.query(
+      'INSERT INTO order_products (order_id, product_id, name, quantity, unit_price) VALUES (?, ?, ?, ?, ?)',
+      [orderId, line.productId, line.name, line.quantity, line.unitPrice]
     );
   }
 
@@ -138,6 +146,24 @@ async function findItemsByOrderIds(orderIds) {
   return rows;
 }
 
+async function findProductsByOrderIds(orderIds) {
+  if (!orderIds.length) return [];
+  const placeholders = orderIds.map(() => '?').join(',');
+  try {
+    const [rows] = await pool.query(
+      `SELECT order_id, product_id, name, quantity, unit_price
+       FROM order_products
+       WHERE order_id IN (${placeholders})
+       ORDER BY id ASC`,
+      orderIds
+    );
+    return rows;
+  } catch (err) {
+    if (err.code === 'ER_NO_SUCH_TABLE') return [];
+    throw err;
+  }
+}
+
 module.exports = {
   create,
   findById,
@@ -149,4 +175,5 @@ module.exports = {
   deleteById,
   deleteCancelledOlderThan,
   findItemsByOrderIds,
+  findProductsByOrderIds,
 };

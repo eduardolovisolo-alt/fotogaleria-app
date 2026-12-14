@@ -14,7 +14,7 @@
     <nav>
       <a href="admin.html">Galerías</a>
       <a href="admin-photographers.html" id="photographers-nav" style="display:none;">Fotógrafos</a>
-      <a href="admin-watermark.html">Marca de agua</a>
+      <a href="admin-control.html">Panel de control</a>
       <a href="admin-orders.html">Pedidos</a>
       <a href="admin-messages.html" id="messages-nav">Mensajes</a>
       <a href="#" id="logout-link">Cerrar sesión</a>
@@ -35,7 +35,7 @@
     </div>
 
     <details class="settings-fold">
-      <summary>Configuración de acceso y precios</summary>
+      <summary>Configuración de acceso</summary>
       <div id="settings-message" class="message"></div>
       <div class="field">
         <label for="settings-author">Autor de las fotos</label>
@@ -57,31 +57,7 @@
           <input type="text" id="settings-password" placeholder="Contraseña para los clientes" />
         </div>
       </div>
-      <div class="field" style="margin-top:14px;">
-        <label for="settings-price">Precio por foto (dejar vacío si no vendés fotos)</label>
-        <input type="number" id="settings-price" min="0" step="0.01" placeholder="Ej: 1500" />
-      </div>
-      <p class="subtitle" style="margin:16px 0 0;">Descuento por cantidad</p>
-      <div class="discount-row">
-        <div class="field">
-          <label for="discount-min-1">A partir de (fotos)</label>
-          <input type="number" id="discount-min-1" min="2" step="1" placeholder="Ej: 5" />
-        </div>
-        <div class="field">
-          <label for="discount-pct-1">Descuento %</label>
-          <input type="number" id="discount-pct-1" min="1" max="80" step="1" placeholder="Ej: 10" />
-        </div>
-      </div>
-      <div class="discount-row">
-        <div class="field">
-          <label for="discount-min-2">A partir de (fotos)</label>
-          <input type="number" id="discount-min-2" min="2" step="1" placeholder="Ej: 10" />
-        </div>
-        <div class="field">
-          <label for="discount-pct-2">Descuento %</label>
-          <input type="number" id="discount-pct-2" min="1" max="80" step="1" placeholder="Ej: 20" />
-        </div>
-      </div>
+      <p class="upload-hint" style="margin-top:14px;">Precios, paquetes y productos extra se configuran en el <a href="admin-control.html#pricing">Panel de control</a>.</p>
       <button class="secondary" id="save-settings-btn" style="margin-top:16px;">Guardar cambios</button>
     </details>
 
@@ -122,7 +98,7 @@
   </main>
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
-  <script src="assets/js/api.js?v=20261014-fotos2"></script>
+  <script src="assets/js/api.js?v=20261214-panel"></script>
   <script>
     const session = getSession();
     if (!session) window.location.href = 'login.html';
@@ -178,21 +154,8 @@
       document.getElementById('settings-private-fields').style.display = gallery.isPublic ? 'none' : 'block';
       document.getElementById('settings-username').value = gallery.accessUsername || '';
       document.getElementById('settings-author').value = gallery.author || '';
-      document.getElementById('settings-price').value = gallery.pricePerPhoto || '';
       document.getElementById('apply-watermark').checked = gallery.applyWatermark !== false;
       document.getElementById('orders-header-link').href = `admin-orders.html?slug=${encodeURIComponent(gallery.slug)}`;
-      const tiers = gallery.discountTiers || [];
-      document.getElementById('discount-min-1').value = tiers[0]?.min || '';
-      document.getElementById('discount-pct-1').value = tiers[0]?.percent || '';
-      document.getElementById('discount-min-2').value = tiers[1]?.min || '';
-      document.getElementById('discount-pct-2').value = tiers[1]?.percent || '';
-    }
-
-    function readDiscountTiers() {
-      return [
-        { min: document.getElementById('discount-min-1').value, percent: document.getElementById('discount-pct-1').value },
-        { min: document.getElementById('discount-min-2').value, percent: document.getElementById('discount-pct-2').value },
-      ];
     }
 
     document.getElementById('copy-link-btn').addEventListener('click', () => {
@@ -214,7 +177,6 @@
       const password = document.getElementById('settings-password').value;
       const accessUsername = document.getElementById('settings-username').value.trim();
       const author = document.getElementById('settings-author').value.trim();
-      const pricePerPhoto = document.getElementById('settings-price').value;
 
       try {
         await apiRequest(`/api/galleries/${currentGallery.id}`, {
@@ -225,8 +187,6 @@
             password: password || undefined,
             accessUsername,
             author,
-            pricePerPhoto,
-            discountTiers: readDiscountTiers(),
           },
         });
         showMessage(messageEl, 'Configuración guardada.', 'success');

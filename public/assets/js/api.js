@@ -3,7 +3,7 @@ const API_BASE_URL = window.location.origin;
 const DEFAULT_WHATSAPP_NUMBER = window.STUDIO_WHATSAPP_NUMBER || '5491124043503';
 let WHATSAPP_NUMBER = DEFAULT_WHATSAPP_NUMBER;
 let whatsappNumberPromise = null;
-const WHATSAPP_ADMIN_PAGES = ['/dashboard.html', '/admin.html', '/admin-gallery.html', '/admin-messages.html', '/admin-orders.html', '/admin-watermark.html', '/admin-photographers.html', '/checkout.html', '/pedido.html'];
+const WHATSAPP_ADMIN_PAGES = ['/dashboard.html', '/admin.html', '/admin-gallery.html', '/admin-messages.html', '/admin-orders.html', '/admin-watermark.html', '/admin-control.html', '/admin-photographers.html', '/checkout.html', '/pedido.html'];
 
 function toWhatsAppNumber(phone) {
   let digits = String(phone || '').replace(/\D/g, '');
@@ -100,6 +100,10 @@ function buildClientOrderWhatsAppUrl({ order, galleryName, photoNames, clientNam
   const photoLines = names.length
     ? names.map((name) => `• ${name}`).join('\n')
     : `• ${order.photo_count} foto(s)`;
+  const productLines = (order.products || []).filter((item) => Number(item.quantity) > 0);
+  const productText = productLines.length
+    ? `\nProductos extra:\n${productLines.map((item) => `• ${item.quantity} × ${item.name}`).join('\n')}`
+    : '';
   const total = Number(order.total_amount) > 0 ? `\nTotal: $${formatMoneyAR(order.total_amount)}` : '';
   const text = [
     'Hola! Quiero confirmar este pedido:',
@@ -109,6 +113,7 @@ function buildClientOrderWhatsAppUrl({ order, galleryName, photoNames, clientNam
     `Galería: ${galleryName}`,
     `Fotos (${order.photo_count}):`,
     photoLines,
+    productText,
     total,
     '',
     `Nombre: ${clientName}`,
@@ -268,8 +273,107 @@ function quotePhotoOrder(pricePerPhoto, count, tiers) {
   return { unit, qty, subtotal, percent, discount, total };
 }
 
+function roundMoney(n) {
+  return Math.max(0, Math.round((Number(n) || 0) * 100) / 100);
+}
+
+function galleryPricingFrom(gallery) {
+  const g = gallery || {};
+  return {
+    saleMode: String(g.saleMode || g.sale_mode || '').toLowerCase() === 'package' ? 'package' : 'individual',
+    pricePerPhoto: Number(g.pricePerPhoto ?? g.price_per_photo) || 0,
+    discountTiers: g.discountTiers || g.discount_tiers || [],
+    selectionLimit: parseInt(g.selectionLimit ?? g.selection_limit, 10) || 0,
+    extraPhotoPrice: Number(g.extraPhotoPrice ?? g.extra_photo_price) || 0,
+    packagePrice: Number(g.packagePrice ?? g.package_price) || 0,
+  };
+}
+
+function packageHardCap(gallery) {
+  const pricing = galleryPricingFrom(gallery);
+  if (pricing.saleMode !== 'package' || !pricing.selectionLimit) return null;
+  if (pricing.extraPhotoPrice > 0) return null;
+  return pricing.selectionLimit;
+}
+
+function quoteGalleryOrder(gallery, photoCount, productLines) {
+  const pricing = galleryPricingFrom(gallery);
+  const qty = Math.max(0, parseInt(photoCount, 10) || 0);
+  let photos;
+  if (pricing.saleMode === 'package') {
+    const included = pricing.selectionLimit || 0;
+    const extras = Math.max(0, qty - included);
+    const extrasTotal = roundMoney(extras * pricing.extraPhotoPrice);
+    const subtotal = roundMoney(pricing.packagePrice + extrasTotal);
+    photos = {
+      mode: 'package',
+      qty,
+      included,
+      extras,
+      extraPrice: pricing.extraPhotoPrice,
+      packagePrice: pricing.packagePrice,
+      extrasTotal,
+      unit: pricing.extraPhotoPrice,
+      subtotal,
+      percent: 0,
+      discount: 0,
+      total: subtotal,
+    };
+  } else {
+    photos = {
+      mode: 'individual',
+      included: qty,
+      extras: 0,
+      extraPrice: 0,
+      packagePrice: 0,
+      extrasTotal: 0,
+      ...quotePhotoOrder(pricing.pricePerPhoto, qty, pricing.discountTiers),
+    };
+  }
+  const products = (Array.isArray(productLines) ? productLines : [])
+    .map((line) => {
+      const quantity = Math.max(0, parseInt(line.quantity, 10) || 0);
+      const unitPrice = roundMoney(line.unitPrice ?? line.unit_price ?? line.price);
+      return {
+        productId: line.productId || line.product_id || null,
+        name: String(line.name || '').trim(),
+        quantity,
+        unitPrice,
+        total: roundMoney(unitPrice * quantity),
+      };
+    })
+    .filter((line) => line.quantity > 0 && line.name);
+  const productsTotal = roundMoney(products.reduce((sum, line) => sum + line.total, 0));
+  return { ...photos, products, productsTotal, grandTotal: roundMoney(photos.total + productsTotal) };
+}
+
+function formatSaleHint(gallery) {
+  const pricing = galleryPricingFrom(gallery);
+  if (pricing.saleMode === 'package') {
+    const included = pricing.selectionLimit
+      ? `Paquete de ${pricing.selectionLimit} foto${pricing.selectionLimit === 1 ? '' : 's'}`
+      : 'Paquete de fotos';
+    const pack = pricing.packagePrice ? ` por $${formatMoneyAR(pricing.packagePrice)}` : '';
+    const extras = pricing.extraPhotoPrice
+      ? ` · extras $${formatMoneyAR(pricing.extraPhotoPrice)}`
+      : ' · sin extras';
+    return `${included}${pack}${extras}`;
+  }
+  if (!pricing.pricePerPhoto) return '';
+  const tiers = parseDiscountTiers(pricing.discountTiers);
+  const disc = tiers.length
+    ? ` · ${tiers.map((t) => `${t.percent}% desde ${t.min}`).join(', ')}`
+    : '';
+  return `$${formatMoneyAR(pricing.pricePerPhoto)} / foto${disc}`;
+}
+
 window.parseDiscountTiers = parseDiscountTiers;
 window.quotePhotoOrder = quotePhotoOrder;
+window.quoteGalleryOrder = quoteGalleryOrder;
+window.packageHardCap = packageHardCap;
+window.galleryPricingFrom = galleryPricingFrom;
+window.formatSaleHint = formatSaleHint;
+window.formatMoneyAR = formatMoneyAR;
 
 function getClientToken() {
   let token = localStorage.getItem('fg_client_token');

@@ -1,5 +1,6 @@
 const selectionModel = require('../models/selectionModel');
 const photoModel = require('../models/photoModel');
+const { packageHardCap } = require('../utils/pricing');
 
 async function toggleSelection(req, res) {
   try {
@@ -15,6 +16,14 @@ async function toggleSelection(req, res) {
     }
 
     if (selected) {
+      const current = await selectionModel.findByClient(req.gallery.id, clientToken);
+      const cap = packageHardCap(req.gallery);
+      const already = current.some((id) => Number(id) === Number(photoId));
+      if (cap && current.length >= cap && !already) {
+        return res.status(400).json({
+          error: `Este paquete incluye ${cap} fotos. Para elegir más, configurá un precio de fotos extra.`,
+        });
+      }
       await selectionModel.add(req.gallery.id, photoId, clientToken);
     } else {
       await selectionModel.remove(req.gallery.id, photoId, clientToken);
@@ -48,9 +57,14 @@ async function setAllSelections(req, res) {
     if (!clientToken) {
       return res.status(400).json({ error: 'Falta clientToken.' });
     }
-    const selectedPhotoIds = selected
-      ? await selectionModel.addAll(req.gallery.id, clientToken)
-      : await selectionModel.removeAll(req.gallery.id, clientToken);
+    if (!selected) {
+      const selectedPhotoIds = await selectionModel.removeAll(req.gallery.id, clientToken);
+      return res.json({ selectedPhotoIds });
+    }
+    const cap = packageHardCap(req.gallery);
+    const selectedPhotoIds = cap
+      ? await selectionModel.addUpTo(req.gallery.id, clientToken, cap)
+      : await selectionModel.addAll(req.gallery.id, clientToken);
     res.json({ selectedPhotoIds });
   } catch (err) {
     console.error('setAllSelections error:', err);

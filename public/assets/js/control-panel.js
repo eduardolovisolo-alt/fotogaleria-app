@@ -1,0 +1,279 @@
+function bindControlPanel(session) {
+  if (!session) return;
+
+  const tabs = Array.from(document.querySelectorAll('.panel-tab'));
+  const sections = {
+    watermark: document.getElementById('tab-watermark'),
+    pricing: document.getElementById('tab-pricing'),
+    products: document.getElementById('tab-products'),
+  };
+
+  function showTab(name) {
+    const key = sections[name] ? name : 'watermark';
+    tabs.forEach((tab) => tab.classList.toggle('active', tab.dataset.tab === key));
+    Object.entries(sections).forEach(([id, el]) => {
+      if (el) el.hidden = id !== key;
+    });
+    if (window.location.hash !== `#${key}`) {
+      history.replaceState(null, '', `#${key}`);
+    }
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => showTab(tab.dataset.tab));
+  });
+  window.addEventListener('hashchange', () => showTab(window.location.hash.replace('#', '')));
+  const start = window.location.hash.replace('#', '');
+  showTab(start === 'marca-de-agua' ? 'watermark' : start);
+
+  function money(value) {
+    return typeof formatMoneyAR === 'function' ? formatMoneyAR(value) : Number(value || 0).toLocaleString('es-AR');
+  }
+
+  function readTiers(prefix) {
+    return [1, 2].map((i) => ({
+      min: document.getElementById(`${prefix}-min-${i}`).value,
+      percent: document.getElementById(`${prefix}-pct-${i}`).value,
+    }));
+  }
+
+  function renderGalleryCard(gallery) {
+    const mode = gallery.saleMode === 'package' ? 'package' : 'individual';
+    const tiers = gallery.discountTiers || [];
+    const prefix = `g${gallery.id}`;
+    return `
+      <details class="settings-fold" data-gallery="${gallery.id}">
+        <summary>${gallery.name} <span class="meta" style="font-weight:400; color:var(--text-muted); font-size:0.82rem;">${typeof formatSaleHint === 'function' ? formatSaleHint(gallery) : ''}</span></summary>
+        <div class="message" id="${prefix}-message"></div>
+        <div class="sale-mode-grid">
+          <button type="button" class="sale-mode-card ${mode === 'individual' ? 'active' : ''}" data-mode="individual" data-id="${gallery.id}">
+            <h3>Venta individual</h3>
+            <p>Cada persona elige y paga sus fotos, con descuento por cantidad. Ideal para fiestas de fin de año.</p>
+          </button>
+          <button type="button" class="sale-mode-card ${mode === 'package' ? 'active' : ''}" data-mode="package" data-id="${gallery.id}">
+            <h3>Paquete con límite</h3>
+            <p>El cliente elige hasta X fotos. Las extras se cobran aparte. Ideal para casamiento o 15.</p>
+          </button>
+        </div>
+        <div class="mode-fields" data-show="individual" ${mode === 'individual' ? '' : 'hidden'}>
+          <div class="field" style="margin-top:14px;">
+            <label for="${prefix}-price">Precio por foto</label>
+            <input type="number" id="${prefix}-price" min="0" step="0.01" value="${gallery.pricePerPhoto || ''}" placeholder="Ej: 3000" />
+          </div>
+          <p class="subtitle" style="margin:16px 0 0;">Descuento por cantidad</p>
+          <div class="discount-row">
+            <div class="field">
+              <label for="${prefix}-min-1">A partir de (fotos)</label>
+              <input type="number" id="${prefix}-min-1" min="2" step="1" value="${tiers[0]?.min || ''}" placeholder="Ej: 5" />
+            </div>
+            <div class="field">
+              <label for="${prefix}-pct-1">Descuento %</label>
+              <input type="number" id="${prefix}-pct-1" min="1" max="80" step="1" value="${tiers[0]?.percent || ''}" placeholder="Ej: 10" />
+            </div>
+          </div>
+          <div class="discount-row">
+            <div class="field">
+              <label for="${prefix}-min-2">A partir de (fotos)</label>
+              <input type="number" id="${prefix}-min-2" min="2" step="1" value="${tiers[1]?.min || ''}" placeholder="Ej: 10" />
+            </div>
+            <div class="field">
+              <label for="${prefix}-pct-2">Descuento %</label>
+              <input type="number" id="${prefix}-pct-2" min="1" max="80" step="1" value="${tiers[1]?.percent || ''}" placeholder="Ej: 20" />
+            </div>
+          </div>
+        </div>
+        <div class="mode-fields" data-show="package" ${mode === 'package' ? '' : 'hidden'}>
+          <div class="field" style="margin-top:14px;">
+            <label for="${prefix}-limit">Fotos incluidas en el paquete</label>
+            <input type="number" id="${prefix}-limit" min="1" step="1" value="${gallery.selectionLimit || ''}" placeholder="Ej: 50" />
+          </div>
+          <div class="field" style="margin-top:14px;">
+            <label for="${prefix}-pack">Precio del paquete (0 si ya está cobrado)</label>
+            <input type="number" id="${prefix}-pack" min="0" step="0.01" value="${gallery.packagePrice || ''}" placeholder="Ej: 150000" />
+          </div>
+          <div class="field" style="margin-top:14px;">
+            <label for="${prefix}-extra">Precio de cada foto extra</label>
+            <input type="number" id="${prefix}-extra" min="0" step="0.01" value="${gallery.extraPhotoPrice || ''}" placeholder="Ej: 2500 — vacío = no se pueden elegir más" />
+          </div>
+          <p class="upload-hint">Si dejás el extra vacío, el cliente no puede elegir más fotos que las del paquete.</p>
+        </div>
+        <button type="button" class="secondary" data-save="${gallery.id}" style="margin-top:16px;">Guardar esta galería</button>
+      </details>
+    `;
+  }
+
+  function setMode(card, mode) {
+    card.querySelectorAll('.sale-mode-card').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.mode === mode);
+    });
+    card.querySelectorAll('.mode-fields').forEach((el) => {
+      el.hidden = el.dataset.show !== mode;
+    });
+  }
+
+  async function loadGalleries() {
+    const list = document.getElementById('pricing-list');
+    const empty = document.getElementById('pricing-empty');
+    try {
+      const { galleries } = await apiRequest('/api/galleries', { token: session.token });
+      empty.style.display = galleries.length ? 'none' : 'block';
+      list.innerHTML = galleries.map(renderGalleryCard).join('');
+      list.querySelectorAll('.sale-mode-card').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const card = btn.closest('[data-gallery]');
+          setMode(card, btn.dataset.mode);
+        });
+      });
+      list.querySelectorAll('[data-save]').forEach((btn) => {
+        btn.addEventListener('click', () => saveGallery(Number(btn.dataset.save)));
+      });
+    } catch (err) {
+      if (typeof showMessage === 'function') {
+        showMessage(document.getElementById('pricing-message'), err.message, 'error');
+      }
+    }
+  }
+
+  async function saveGallery(id) {
+    const card = document.querySelector(`[data-gallery="${id}"]`);
+    if (!card) return;
+    const prefix = `g${id}`;
+    const modeBtn = card.querySelector('.sale-mode-card.active');
+    const saleMode = modeBtn ? modeBtn.dataset.mode : 'individual';
+    const messageEl = document.getElementById(`${prefix}-message`);
+    const body = { saleMode };
+    if (saleMode === 'package') {
+      body.selectionLimit = document.getElementById(`${prefix}-limit`).value;
+      body.packagePrice = document.getElementById(`${prefix}-pack`).value;
+      body.extraPhotoPrice = document.getElementById(`${prefix}-extra`).value;
+      if (!body.selectionLimit) {
+        if (typeof showMessage === 'function') {
+          showMessage(messageEl, 'Indicá cuántas fotos incluye el paquete.', 'error');
+        }
+        return;
+      }
+    } else {
+      body.pricePerPhoto = document.getElementById(`${prefix}-price`).value;
+      body.discountTiers = readTiers(prefix);
+    }
+    try {
+      await apiRequest(`/api/galleries/${id}`, {
+        method: 'PUT',
+        token: session.token,
+        body,
+      });
+      await loadGalleries();
+      const next = document.querySelector(`[data-gallery="${id}"]`);
+      if (next) next.open = true;
+      const savedMessage = document.getElementById(`${prefix}-message`);
+      if (typeof showMessage === 'function' && savedMessage) {
+        showMessage(savedMessage, 'Configuración guardada.', 'success');
+      }
+    } catch (err) {
+      if (typeof showMessage === 'function') {
+        showMessage(messageEl, err.message, 'error');
+      }
+    }
+  }
+
+  function renderProducts(products) {
+    const list = document.getElementById('product-list');
+    const empty = document.getElementById('product-empty');
+    empty.style.display = products.length ? 'none' : 'block';
+    list.innerHTML = products.map((product) => `
+      <div class="product-row" data-product="${product.id}">
+        <div>
+          <h3>${product.name}${product.active ? '' : ' <span class="badge private">Oculto</span>'}</h3>
+          <p>${product.description || ''} · $${money(product.price)}</p>
+        </div>
+        <button type="button" class="secondary" data-edit="${product.id}">Editar</button>
+        <button type="button" class="secondary" data-delete-product="${product.id}">Eliminar</button>
+      </div>
+    `).join('');
+    list.querySelectorAll('[data-edit]').forEach((btn) => {
+      btn.addEventListener('click', () => fillProductForm(products.find((p) => Number(p.id) === Number(btn.dataset.edit))));
+    });
+    list.querySelectorAll('[data-delete-product]').forEach((btn) => {
+      btn.addEventListener('click', () => deleteProduct(btn.dataset.deleteProduct));
+    });
+  }
+
+  let editingProductId = null;
+
+  function fillProductForm(product) {
+    if (!product) return;
+    editingProductId = product.id;
+    document.getElementById('product-name').value = product.name || '';
+    document.getElementById('product-description').value = product.description || '';
+    document.getElementById('product-price').value = product.price || '';
+    document.getElementById('product-active').checked = product.active !== false;
+    document.getElementById('product-save-btn').textContent = 'Guardar cambios';
+    showTab('products');
+    document.getElementById('product-name').focus();
+  }
+
+  function resetProductForm() {
+    editingProductId = null;
+    document.getElementById('product-form').reset();
+    document.getElementById('product-active').checked = true;
+    document.getElementById('product-save-btn').textContent = 'Agregar producto';
+  }
+
+  async function loadProducts() {
+    try {
+      const { products } = await apiRequest('/api/products', { token: session.token });
+      renderProducts(products);
+    } catch (err) {
+      if (typeof showMessage === 'function') {
+        showMessage(document.getElementById('product-message'), err.message, 'error');
+      }
+    }
+  }
+
+  async function deleteProduct(id) {
+    if (!confirm('¿Eliminar este producto? Los pedidos ya hechos lo conservan.')) return;
+    try {
+      await apiRequest(`/api/products/${id}`, { method: 'DELETE', token: session.token });
+      if (Number(editingProductId) === Number(id)) resetProductForm();
+      loadProducts();
+    } catch (err) {
+      if (typeof showMessage === 'function') {
+        showMessage(document.getElementById('product-message'), err.message, 'error');
+      }
+    }
+  }
+
+  document.getElementById('product-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('product-save-btn');
+    const messageEl = document.getElementById('product-message');
+    btn.disabled = true;
+    const body = {
+      name: document.getElementById('product-name').value.trim(),
+      description: document.getElementById('product-description').value.trim(),
+      price: document.getElementById('product-price').value,
+      active: document.getElementById('product-active').checked,
+    };
+    try {
+      if (editingProductId) {
+        await apiRequest(`/api/products/${editingProductId}`, { method: 'PUT', token: session.token, body });
+      } else {
+        await apiRequest('/api/products', { method: 'POST', token: session.token, body });
+      }
+      resetProductForm();
+      if (typeof showMessage === 'function') {
+        showMessage(messageEl, 'Producto guardado.', 'success');
+      }
+      loadProducts();
+    } catch (err) {
+      if (typeof showMessage === 'function') {
+        showMessage(messageEl, err.message, 'error');
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  loadGalleries();
+  loadProducts();
+}
