@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Punto Directo Media — Administrar galería</title>
-<link rel="stylesheet" href="assets/css/style.css?v=20261014-fotos2" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261214-detalle" />
 </head>
 <body>
   <header class="topbar">
@@ -81,11 +81,21 @@
       </div>
     </div>
     <div id="upload-message" class="message"></div>
+    <div id="upload-failures" class="upload-failures" hidden></div>
 
-    <p class="gallery-title">Fotos de esta galería</p>
-    <div class="field photo-search">
-      <label for="photo-search">Buscar foto por nombre</label>
-      <input type="search" id="photo-search" placeholder="Ej: IMG_09128" autocomplete="off" />
+    <div class="photos-header">
+      <p class="gallery-title">Fotos de esta galería</p>
+      <p class="photo-count" id="photo-count"></p>
+    </div>
+    <div class="photos-toolbar">
+      <div class="field photo-search">
+        <label for="photo-search">Buscar foto por nombre</label>
+        <input type="search" id="photo-search" placeholder="Ej: IMG_09128" autocomplete="off" />
+      </div>
+      <div class="view-toggle" role="group" aria-label="Cambiar vista de fotos">
+        <button type="button" class="view-toggle-btn active" data-view="grid" aria-pressed="true">Cuadrícula</button>
+        <button type="button" class="view-toggle-btn" data-view="detail" aria-pressed="false">Detalle</button>
+      </div>
     </div>
     <div class="gallery-grid" id="gallery-grid"></div>
     <p class="empty-state" id="empty-state" style="display:none;">Todavía no subiste ninguna foto.</p>
@@ -201,7 +211,20 @@
     const galleryGrid = document.getElementById('gallery-grid');
     const emptyState = document.getElementById('empty-state');
     const uploadMessage = document.getElementById('upload-message');
+    const uploadFailures = document.getElementById('upload-failures');
+    const VIEW_KEY = `gallery_view_${slug}`;
+    const FAIL_KEY = `gallery_upload_failures_${slug}`;
+    let photoView = localStorage.getItem(VIEW_KEY) === 'detail' ? 'detail' : 'grid';
     let allPhotos = [];
+    let lastFailures = [];
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
 
     function filteredPhotos() {
       const q = (document.getElementById('photo-search').value || '').trim().toLowerCase();
@@ -209,8 +232,62 @@
       return allPhotos.filter((photo) => String(photo.file_name || '').toLowerCase().includes(q));
     }
 
+    function formatBytes(n) {
+      const bytes = Number(n) || 0;
+      if (!bytes) return '';
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function formatPhotoMeta(photo) {
+      const parts = [];
+      if (photo.width && photo.height) parts.push(`${photo.width} × ${photo.height}`);
+      const size = formatBytes(photo.size_bytes);
+      if (size) parts.push(size);
+      return parts.join(' · ');
+    }
+
+    function syncViewToggle() {
+      document.querySelectorAll('.view-toggle-btn').forEach((btn) => {
+        const active = btn.dataset.view === photoView;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
+      });
+    }
+
+    function setPhotoView(view) {
+      photoView = view === 'detail' ? 'detail' : 'grid';
+      localStorage.setItem(VIEW_KEY, photoView);
+      syncViewToggle();
+      renderPhotos(filteredPhotos());
+    }
+
+    function updatePhotoCount(visibleCount) {
+      const el = document.getElementById('photo-count');
+      if (!el) return;
+      if (!allPhotos.length) {
+        el.textContent = '';
+        return;
+      }
+      el.textContent = visibleCount === allPhotos.length
+        ? `${allPhotos.length} foto${allPhotos.length === 1 ? '' : 's'}`
+        : `${visibleCount} de ${allPhotos.length} fotos`;
+    }
+
+    function bindPhotoActions(root) {
+      root.querySelectorAll('.delete-btn').forEach((btn) => {
+        btn.addEventListener('click', () => deletePhoto(btn.dataset.id));
+      });
+      root.querySelectorAll('.cover-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setCoverPhoto(btn.dataset.id));
+      });
+    }
+
     function renderPhotos(photos) {
       galleryGrid.innerHTML = '';
+      galleryGrid.className = photoView === 'detail' ? 'photo-detail-list' : 'gallery-grid';
+      updatePhotoCount(photos.length);
       if (!allPhotos.length) {
         emptyState.style.display = 'block';
         emptyState.textContent = 'Todavía no subiste ninguna foto.';
@@ -222,22 +299,104 @@
         return;
       }
       emptyState.style.display = 'none';
-      photos.forEach((photo) => {
-        const card = document.createElement('div');
-        card.className = 'photo-card';
+      const list = photoView === 'detail'
+        ? photos.slice().sort((a, b) => String(a.file_name || '').localeCompare(String(b.file_name || ''), 'es', { numeric: true, sensitivity: 'base' }))
+        : photos;
+
+      list.forEach((photo) => {
+        const name = photo.file_name || `Foto ${photo.id}`;
         const isCover = currentGallery && Number(currentGallery.coverPhotoId) === Number(photo.id);
-        card.innerHTML = `
-          <img src="${photo.thumbnailUrl}" alt="${photo.file_name}" loading="lazy" />
-          <button class="cover-btn${isCover ? ' active' : ''}" data-id="${photo.id}" title="Usar como foto de la galería">★</button>
-          <button class="delete-btn" data-id="${photo.id}" title="Eliminar">✕</button>
-        `;
-        galleryGrid.appendChild(card);
+        if (photoView === 'detail') {
+          const row = document.createElement('div');
+          row.className = 'photo-detail-row';
+          const meta = formatPhotoMeta(photo);
+          row.innerHTML = `
+            <img src="${escapeHtml(photo.thumbnailUrl)}" alt="${escapeHtml(name)}" loading="lazy" />
+            <div class="photo-detail-info">
+              <strong>${escapeHtml(name)}</strong>
+              <span class="meta">${escapeHtml(meta)}${isCover ? ' · Portada' : ''}</span>
+            </div>
+            <div class="photo-detail-actions">
+              <button class="cover-btn${isCover ? ' active' : ''}" data-id="${photo.id}" title="Usar como foto de la galería">★</button>
+              <button class="delete-btn" data-id="${photo.id}" title="Eliminar">✕</button>
+            </div>
+          `;
+          galleryGrid.appendChild(row);
+        } else {
+          const card = document.createElement('div');
+          card.className = 'photo-card';
+          card.innerHTML = `
+            <img src="${escapeHtml(photo.thumbnailUrl)}" alt="${escapeHtml(name)}" title="${escapeHtml(name)}" loading="lazy" />
+            <button class="cover-btn${isCover ? ' active' : ''}" data-id="${photo.id}" title="Usar como foto de la galería">★</button>
+            <button class="delete-btn" data-id="${photo.id}" title="Eliminar">✕</button>
+          `;
+          galleryGrid.appendChild(card);
+        }
       });
-      galleryGrid.querySelectorAll('.delete-btn').forEach((btn) => {
-        btn.addEventListener('click', () => deletePhoto(btn.dataset.id));
+      bindPhotoActions(galleryGrid);
+    }
+
+    function loadStoredFailures() {
+      try {
+        const raw = sessionStorage.getItem(FAIL_KEY);
+        lastFailures = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(lastFailures)) lastFailures = [];
+      } catch {
+        lastFailures = [];
+      }
+      renderFailures();
+    }
+
+    function storeFailures(items) {
+      lastFailures = items;
+      if (items.length) sessionStorage.setItem(FAIL_KEY, JSON.stringify(items));
+      else sessionStorage.removeItem(FAIL_KEY);
+      renderFailures();
+    }
+
+    function renderFailures() {
+      if (!lastFailures.length) {
+        uploadFailures.hidden = true;
+        uploadFailures.innerHTML = '';
+        return;
+      }
+      uploadFailures.hidden = false;
+      const count = lastFailures.length;
+      uploadFailures.innerHTML = `
+        <div class="upload-failures-header">
+          <div>
+            <h2>${count} foto${count === 1 ? '' : 's'} no se ${count === 1 ? 'subió' : 'subieron'}</h2>
+            <p>Estas son las que faltan. Copiá los nombres y volvé a subir solo esas.</p>
+          </div>
+          <div class="upload-failures-actions">
+            <button type="button" class="secondary" id="copy-failed-btn">Copiar nombres</button>
+            <button type="button" class="secondary" id="dismiss-failed-btn">Cerrar</button>
+          </div>
+        </div>
+        <ul>
+          ${lastFailures.map((item) => `
+            <li>
+              <span class="fail-name">${escapeHtml(item.name)}</span>
+              <span class="fail-error">${escapeHtml(item.error || 'No se pudo subir.')}</span>
+            </li>
+          `).join('')}
+        </ul>
+      `;
+      document.getElementById('copy-failed-btn').addEventListener('click', async () => {
+        const text = lastFailures.map((item) => item.name).join('\n');
+        try {
+          await navigator.clipboard.writeText(text);
+          const btn = document.getElementById('copy-failed-btn');
+          btn.textContent = '¡Copiados!';
+          setTimeout(() => { if (btn) btn.textContent = 'Copiar nombres'; }, 1500);
+        } catch {
+          showMessage(uploadMessage, 'No se pudieron copiar los nombres.', 'error');
+        }
       });
-      galleryGrid.querySelectorAll('.cover-btn').forEach((btn) => {
-        btn.addEventListener('click', () => setCoverPhoto(btn.dataset.id));
+      document.getElementById('dismiss-failed-btn').addEventListener('click', () => {
+        storeFailures([]);
+        uploadMessage.className = 'message';
+        uploadMessage.textContent = '';
       });
     }
 
@@ -254,6 +413,11 @@
     document.getElementById('photo-search').addEventListener('input', () => {
       renderPhotos(filteredPhotos());
     });
+    document.querySelectorAll('.view-toggle-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setPhotoView(btn.dataset.view));
+    });
+    syncViewToggle();
+    loadStoredFailures();
 
     async function setCoverPhoto(photoId) {
       try {
@@ -282,6 +446,7 @@
     const photoInput = document.getElementById('photo-input');
     const folderInput = document.getElementById('folder-input');
     const uploadBtn = document.getElementById('upload-btn');
+    const folderBtn = document.getElementById('folder-btn');
     const progressBox = document.getElementById('upload-progress');
     const progressFill = document.getElementById('upload-progress-fill');
     const progressText = document.getElementById('upload-progress-text');
@@ -290,6 +455,11 @@
     function isAllowedImage(file) {
       if (ALLOWED_TYPES.includes(file.type) || ['image/heic', 'image/heif'].includes(file.type)) return true;
       return /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '');
+    }
+
+    function looksLikeImage(file) {
+      if (String(file.type || '').startsWith('image/')) return true;
+      return /\.(jpe?g|png|webp|heic|heif|gif|tiff?|bmp|avif)$/i.test(file.name || '');
     }
 
     function openPicker(input) {
@@ -356,17 +526,25 @@
       const selected = Array.from(fileList || []);
       if (!selected.length) return;
 
-      const files = selected.filter(isAllowedImage);
+      const files = [];
+      const missing = [];
+      selected.forEach((file) => {
+        if (isAllowedImage(file)) files.push(file);
+        else if (looksLikeImage(file)) missing.push({ name: file.name, error: 'Formato no permitido. Usá JPG, PNG o WEBP.' });
+      });
+
       if (!files.length) {
+        storeFailures(missing);
         showMessage(uploadMessage, 'No se encontraron imágenes válidas (JPG, PNG o WEBP).', 'error');
+        setPhotoView('detail');
         return;
       }
 
       uploadBtn.disabled = true;
+      folderBtn.disabled = true;
       progressBox.style.display = 'block';
       let done = 0;
       let failed = 0;
-      const errors = [];
 
       for (const file of files) {
         progressText.textContent = `Preparando ${done + 1} de ${files.length}: ${file.name}`;
@@ -385,25 +563,30 @@
           });
         } catch (err) {
           failed += 1;
-          if (err.message && !errors.includes(err.message)) errors.push(err.message);
+          missing.push({ name: file.name, error: err.message || 'Error al subir la foto.' });
         }
         done += 1;
       }
 
+      const uploaded = done - failed;
       progressFill.style.width = '100%';
-      progressText.textContent = failed
-        ? `Listo: ${done - failed} de ${done} fotos subidas (${failed} fallaron).`
-        : `${done} foto${done === 1 ? '' : 's'} subida${done === 1 ? '' : 's'} correctamente.`;
+      progressText.textContent = missing.length
+        ? `Listo: ${uploaded} subida${uploaded === 1 ? '' : 's'}, ${missing.length} faltan.`
+        : `${uploaded} foto${uploaded === 1 ? '' : 's'} subida${uploaded === 1 ? '' : 's'} correctamente.`;
 
-      const errorText = errors.length ? ` ${errors.join(' ')}` : '';
+      storeFailures(missing);
       showMessage(
         uploadMessage,
-        failed ? `Algunas fotos no se pudieron subir.${errorText}` : 'Fotos subidas.',
-        failed ? 'error' : 'success'
+        missing.length
+          ? `No se subieron ${missing.length} foto${missing.length === 1 ? '' : 's'}. La lista de abajo muestra cuáles faltan.`
+          : 'Fotos subidas.',
+        missing.length ? 'error' : 'success'
       );
+      if (missing.length) setPhotoView('detail');
       photoInput.value = '';
       folderInput.value = '';
       uploadBtn.disabled = false;
+      folderBtn.disabled = false;
       await loadGalleries();
       loadPhotos();
 
