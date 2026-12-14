@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Punto Directo Media — Confirmar selección</title>
-<link rel="stylesheet" href="assets/css/style.css?v=20261214-panel" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261214-offer" />
 </head>
 <body>
   <header class="topbar">
@@ -90,7 +90,7 @@
   </main>
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
-  <script src="assets/js/api.js?v=20261214-panel"></script>
+  <script src="assets/js/api.js?v=20261214-offer"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const slug = params.get('slug');
@@ -178,8 +178,13 @@
         box.innerHTML = '';
         return;
       }
-      box.innerHTML = `<h2 style="margin:0 0 10px; font-size:1rem;">Productos extra</h2>` + availableProducts.map((product) => `
+      box.innerHTML = `<h2 style="margin:0 0 10px; font-size:1rem;">Productos extra</h2>` + availableProducts.map((product) => {
+        const thumb = (product.imageUrls && product.imageUrls[0])
+          ? `<img src="${product.imageUrls[0]}" alt="${product.name || ''}" />`
+          : '';
+        return `
         <div class="product-qty">
+          ${thumb}
           <div>
             <strong>${product.name}</strong>
             ${product.description ? `<p class="meta" style="margin:2px 0 0;">${product.description}</p>` : ''}
@@ -190,7 +195,8 @@
             <input type="number" min="0" step="1" value="${productQty[product.id] || 0}" data-product="${product.id}" />
           </label>
         </div>
-      `).join('');
+      `;
+      }).join('');
       box.querySelectorAll('[data-product]').forEach((input) => {
         input.addEventListener('input', () => {
           productQty[input.dataset.product] = Math.max(0, parseInt(input.value, 10) || 0);

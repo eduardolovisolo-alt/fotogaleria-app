@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Punto Directo Media</title>
-<link rel="stylesheet" href="assets/css/style.css?v=20261214-panel" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261214-offer" />
 </head>
 <body>
   <header class="topbar">
@@ -44,6 +44,14 @@
       <p class="gallery-author" id="gallery-author" style="display:none;"></p>
       <p>Elegí tus fotos favoritas tocándolas</p>
       <p class="gallery-mode-hint" id="gallery-sale-hint" style="display:none;"></p>
+      <div class="package-quota" id="package-quota" hidden></div>
+      <section class="product-showcase" id="product-showcase" hidden>
+        <div class="product-showcase-head">
+          <h2>Productos extra</h2>
+          <p>Fotolibros, copias y otros extras. Los sumás cuando confirmás el pedido.</p>
+        </div>
+        <div class="product-carousel" id="product-carousel"></div>
+      </section>
       <div class="gallery-toolbar" id="gallery-toolbar" style="display:none;">
         <div class="field photo-search">
           <label for="photo-search">Buscar foto por nombre</label>
@@ -80,8 +88,16 @@
     <button class="lightbox-nav lightbox-next" id="lightbox-next" type="button" aria-label="Siguiente">›</button>
   </div>
 
+  <div id="package-limit-modal" class="lock-modal" hidden>
+    <div class="card package-limit-card">
+      <h2>Llegaste a la cantidad de tu compra</h2>
+      <p id="package-limit-text"></p>
+      <button type="button" class="primary" id="package-limit-ok">Entendido</button>
+    </div>
+  </div>
+
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
-  <script src="assets/js/api.js?v=20261214-panel"></script>
+  <script src="assets/js/api.js?v=20261214-offer"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const slug = params.get('slug');
@@ -94,6 +110,7 @@
     let galleryToken = sessionStorage.getItem(`gallery_token_${slug}`) || null;
     let selectedIds = new Set();
     let gallerySettings = {};
+    let galleryProducts = [];
 
     function galleryHeaders() {
       return galleryToken ? { 'X-Gallery-Token': galleryToken } : {};
@@ -133,23 +150,128 @@
       }
     }
 
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderPackageQuota() {
+      const box = document.getElementById('package-quota');
+      const hint = document.getElementById('gallery-sale-hint');
+      const quota = typeof packageQuotaFrom === 'function'
+        ? packageQuotaFrom(gallerySettings, selectedIds.size)
+        : null;
+      if (!quota) {
+        box.hidden = true;
+        const hintText = typeof formatSaleHint === 'function' ? formatSaleHint(gallerySettings) : '';
+        if (hintText) {
+          hint.textContent = hintText;
+          hint.style.display = 'block';
+        } else {
+          hint.style.display = 'none';
+        }
+        return;
+      }
+      hint.style.display = 'none';
+      box.hidden = false;
+      const extraLine = quota.allowsExtras
+        ? `Las fotos extras tienen un valor de <strong>$${formatMoneyAR(quota.extraPrice)}</strong> cada una.`
+        : 'Este paquete no incluye fotos extras.';
+      const statusLine = quota.reached
+        ? `Llegaste a las <strong>${quota.included}</strong> fotos de tu compra.`
+        : `Elegiste <strong>${quota.used} de ${quota.included}</strong> fotos incluidas.${quota.remaining ? ` Te quedan ${quota.remaining}.` : ''}`;
+      box.innerHTML = `
+        <p class="package-quota-kicker">Tu servicio</p>
+        <h2>Tu paquete incluye ${quota.included} foto${quota.included === 1 ? '' : 's'}</h2>
+        <div class="package-quota-bar" aria-hidden="true"><span style="width:${quota.percent}%"></span></div>
+        <p>${statusLine}</p>
+        <p class="package-quota-extra">${extraLine}</p>
+      `;
+    }
+
+    function renderProductShowcase(products) {
+      const wrap = document.getElementById('product-showcase');
+      const track = document.getElementById('product-carousel');
+      galleryProducts = products || [];
+      if (!galleryProducts.length) {
+        wrap.hidden = true;
+        track.innerHTML = '';
+        return;
+      }
+      wrap.hidden = false;
+      track.innerHTML = galleryProducts.map((product) => {
+        const urls = product.imageUrls || [];
+        const media = urls.length
+          ? `<img src="${escapeHtml(urls[0])}" alt="${escapeHtml(product.name)}" />`
+          : '<div class="product-card-placeholder">Sin foto</div>';
+        const nav = urls.length > 1
+          ? `
+            <button type="button" class="product-card-nav prev" data-dir="-1" aria-label="Foto anterior">‹</button>
+            <button type="button" class="product-card-nav next" data-dir="1" aria-label="Foto siguiente">›</button>
+            <div class="product-card-dots">
+              ${urls.map((_, i) => `<button type="button" class="${i === 0 ? 'active' : ''}" data-dot="${i}" aria-label="Foto ${i + 1}"></button>`).join('')}
+            </div>
+          `
+          : '';
+        return `
+          <article class="product-card" data-product-id="${product.id}">
+            <div class="product-card-media">${media}${nav}</div>
+            <h3>${escapeHtml(product.name)}</h3>
+            ${product.description ? `<p>${escapeHtml(product.description)}</p>` : ''}
+            <p class="product-card-price">$${formatMoneyAR(product.price)}</p>
+          </article>
+        `;
+      }).join('');
+      track.querySelectorAll('.product-card').forEach((card) => {
+        const product = galleryProducts.find((item) => Number(item.id) === Number(card.dataset.productId));
+        const urls = (product && product.imageUrls) || [];
+        if (urls.length < 2) return;
+        let index = 0;
+        const img = card.querySelector('img');
+        const dots = Array.from(card.querySelectorAll('[data-dot]'));
+        function show(next) {
+          index = (next + urls.length) % urls.length;
+          if (img) img.src = urls[index];
+          dots.forEach((dot, i) => dot.classList.toggle('active', i === index));
+        }
+        card.querySelectorAll('[data-dir]').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            show(index + Number(btn.dataset.dir));
+          });
+        });
+        dots.forEach((dot) => {
+          dot.addEventListener('click', () => show(Number(dot.dataset.dot)));
+        });
+      });
+    }
+
+    function showPackageLimitPopup() {
+      const quota = typeof packageQuotaFrom === 'function'
+        ? packageQuotaFrom(gallerySettings, selectedIds.size)
+        : null;
+      if (!quota) return;
+      const text = document.getElementById('package-limit-text');
+      text.innerHTML = quota.allowsExtras
+        ? `Las fotos extras tienen un valor de: <strong>$${formatMoneyAR(quota.extraPrice)}</strong>`
+        : 'Este paquete no incluye fotos extras.';
+      document.getElementById('package-limit-modal').hidden = false;
+    }
+
     async function showGallery(gallery) {
       document.getElementById('lock-view').style.display = 'none';
       document.getElementById('gallery-view').style.display = 'block';
       document.getElementById('gallery-name').textContent = gallery.name;
       setAuthor(gallery.author || (gallery.photographer && gallery.photographer.name), gallery.photographer && gallery.photographer.slug);
-      const hint = document.getElementById('gallery-sale-hint');
-      const hintText = typeof formatSaleHint === 'function' ? formatSaleHint(gallery) : '';
-      if (hintText) {
-        hint.textContent = hintText;
-        hint.style.display = 'block';
-      } else {
-        hint.style.display = 'none';
-      }
       if (gallery.photographer && gallery.photographer.whatsappNumber) {
         setStudioWhatsAppNumber(gallery.photographer.whatsappNumber);
       }
       await loadSelections();
+      renderPackageQuota();
+      renderProductShowcase(gallery.products || []);
       await loadPhotos();
     }
 
@@ -313,6 +435,7 @@
     async function toggleSelect(photoId, card) {
       const id = Number(photoId);
       const nowSelected = !selectedIds.has(id);
+      const previousCount = selectedIds.size;
       try {
         await apiRequest(`/api/galleries/${slug}/selections`, {
           method: 'POST',
@@ -327,6 +450,10 @@
           card?.classList.remove('selected');
         }
         updateSelectionBar();
+        if (typeof crossedPackageIncluded === 'function'
+          && crossedPackageIncluded(previousCount, selectedIds.size, gallerySettings)) {
+          showPackageLimitPopup();
+        }
       } catch (err) {
         alert(err.message);
       }
@@ -341,6 +468,7 @@
     }
 
     async function setAllSelected(selected) {
+      const previousCount = selectedIds.size;
       try {
         const { selectedPhotoIds } = await apiRequest(`/api/galleries/${slug}/selections/all`, {
           method: 'POST',
@@ -353,6 +481,10 @@
         });
         updateSelectionBar();
         if (!lightboxEl.hidden) renderLightbox();
+        if (typeof crossedPackageIncluded === 'function'
+          && crossedPackageIncluded(previousCount, selectedIds.size, gallerySettings)) {
+          showPackageLimitPopup();
+        }
       } catch (err) {
         alert(err.message);
       }
@@ -362,6 +494,7 @@
       const bar = document.getElementById('selection-bar');
       const count = selectedIds.size;
       updateSelectAllButtons();
+      renderPackageQuota();
       if (count === 0) {
         bar.style.display = 'none';
         document.body.classList.remove('has-selection-bar');
@@ -372,8 +505,15 @@
       const quote = typeof quoteGalleryOrder === 'function'
         ? quoteGalleryOrder(gallerySettings, count)
         : { grandTotal: 0, percent: 0, extras: 0, mode: 'individual' };
+      const quota = typeof packageQuotaFrom === 'function'
+        ? packageQuotaFrom(gallerySettings, count)
+        : null;
       let extraText = '';
-      if (quote.mode === 'package') {
+      if (quota) {
+        extraText = quota.extras
+          ? ` · ${quota.included} incluidas + ${quota.extras} extra ($${formatMoneyAR(quota.extraPrice)} c/u)`
+          : ` · ${quota.used} de ${quota.included} del paquete`;
+      } else if (quote.mode === 'package') {
         extraText = quote.extras
           ? ` · ${quote.included} incluidas + ${quote.extras} extra`
           : (quote.included ? ` · ${Math.min(count, quote.included)} del paquete` : '');
@@ -394,6 +534,15 @@
 
     document.getElementById('continue-btn').addEventListener('click', () => {
       window.location.href = `checkout.html?slug=${encodeURIComponent(slug)}`;
+    });
+
+    document.getElementById('package-limit-ok').addEventListener('click', () => {
+      document.getElementById('package-limit-modal').hidden = true;
+    });
+    document.getElementById('package-limit-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'package-limit-modal') {
+        document.getElementById('package-limit-modal').hidden = true;
+      }
     });
 
     init();

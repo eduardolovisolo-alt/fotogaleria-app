@@ -367,11 +367,40 @@ function formatSaleHint(gallery) {
   return `$${formatMoneyAR(pricing.pricePerPhoto)} / foto${disc}`;
 }
 
+function packageQuotaFrom(gallery, selectedCount) {
+  const pricing = galleryPricingFrom(gallery);
+  if (pricing.saleMode !== 'package' || !pricing.selectionLimit) return null;
+  const included = pricing.selectionLimit;
+  const count = Math.max(0, parseInt(selectedCount, 10) || 0);
+  const used = Math.min(count, included);
+  const extras = Math.max(0, count - included);
+  const extraPrice = Number(pricing.extraPhotoPrice) || 0;
+  return {
+    included,
+    used,
+    extras,
+    extraPrice,
+    allowsExtras: extraPrice > 0,
+    remaining: Math.max(0, included - count),
+    percent: Math.min(100, Math.round((used / included) * 100)),
+    reached: count >= included,
+  };
+}
+
+function crossedPackageIncluded(previousCount, nextCount, gallery) {
+  const quota = packageQuotaFrom(gallery, nextCount);
+  if (!quota) return false;
+  const prev = Math.max(0, parseInt(previousCount, 10) || 0);
+  return prev < quota.included && nextCount >= quota.included;
+}
+
 window.parseDiscountTiers = parseDiscountTiers;
 window.quotePhotoOrder = quotePhotoOrder;
 window.quoteGalleryOrder = quoteGalleryOrder;
 window.packageHardCap = packageHardCap;
 window.galleryPricingFrom = galleryPricingFrom;
+window.packageQuotaFrom = packageQuotaFrom;
+window.crossedPackageIncluded = crossedPackageIncluded;
 window.formatSaleHint = formatSaleHint;
 window.formatMoneyAR = formatMoneyAR;
 
