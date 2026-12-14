@@ -28,6 +28,10 @@ CREATE TABLE IF NOT EXISTS galleries (
   apply_watermark TINYINT(1) NOT NULL DEFAULT 1,
   featured TINYINT(1) NOT NULL DEFAULT 0,
   discount_tiers TEXT NULL,
+  sale_mode VARCHAR(20) NOT NULL DEFAULT 'individual',
+  selection_limit INT NULL,
+  extra_photo_price DECIMAL(10,2) NULL,
+  package_price DECIMAL(10,2) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE
@@ -70,6 +74,8 @@ CREATE TABLE IF NOT EXISTS orders (
   photo_count INT NOT NULL,
   total_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
   discount_percent DECIMAL(5,2) NOT NULL DEFAULT 0,
+  sale_mode VARCHAR(20) NULL,
+  extra_photo_count INT NOT NULL DEFAULT 0,
   status ENUM('pending', 'paid', 'shipped', 'cancelled') NOT NULL DEFAULT 'pending',
   payment_method ENUM('mercadopago', 'transferencia') NULL,
   download_token VARCHAR(64) NULL UNIQUE,
@@ -86,6 +92,29 @@ CREATE TABLE IF NOT EXISTS order_items (
   price DECIMAL(10,2) NOT NULL DEFAULT 0,
   FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
   FOREIGN KEY (photo_id) REFERENCES photos(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  admin_id INT NOT NULL,
+  name VARCHAR(150) NOT NULL,
+  description VARCHAR(500) NULL,
+  price DECIMAL(10,2) NOT NULL DEFAULT 0,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS order_products (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  order_id INT NOT NULL,
+  product_id INT NULL,
+  name VARCHAR(150) NOT NULL,
+  quantity INT NOT NULL DEFAULT 1,
+  unit_price DECIMAL(10,2) NOT NULL DEFAULT 0,
+  FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS watermark_settings (

@@ -43,6 +43,10 @@ async function ensureSchema() {
   await addColumn('ALTER TABLE galleries ADD COLUMN author VARCHAR(150) NULL');
   await addColumn('ALTER TABLE galleries ADD COLUMN apply_watermark TINYINT(1) NOT NULL DEFAULT 1');
   await addColumn('ALTER TABLE galleries ADD COLUMN discount_tiers TEXT NULL');
+  await addColumn("ALTER TABLE galleries ADD COLUMN sale_mode VARCHAR(20) NOT NULL DEFAULT 'individual'");
+  await addColumn('ALTER TABLE galleries ADD COLUMN selection_limit INT NULL');
+  await addColumn('ALTER TABLE galleries ADD COLUMN extra_photo_price DECIMAL(10,2) NULL');
+  await addColumn('ALTER TABLE galleries ADD COLUMN package_price DECIMAL(10,2) NULL');
   await addColumn('ALTER TABLE users ADD COLUMN order_auto_delete_days INT NULL');
   await addColumn('ALTER TABLE users ADD COLUMN whatsapp_number VARCHAR(20) NULL');
   await addColumn("ALTER TABLE users ADD COLUMN photographer_status ENUM('pending', 'approved', 'rejected') NULL");
@@ -86,6 +90,8 @@ async function ensureSchema() {
     console.error('ensure admin slugs:', err.message);
   }
   await addColumn('ALTER TABLE orders ADD COLUMN discount_percent DECIMAL(5,2) NOT NULL DEFAULT 0');
+  await addColumn('ALTER TABLE orders ADD COLUMN sale_mode VARCHAR(20) NULL');
+  await addColumn('ALTER TABLE orders ADD COLUMN extra_photo_count INT NOT NULL DEFAULT 0');
   await addColumn('ALTER TABLE orders ADD COLUMN download_token VARCHAR(64) NULL');
   await addColumn('ALTER TABLE orders ADD COLUMN access_pin VARCHAR(6) NULL');
   await addColumn('ALTER TABLE orders ADD COLUMN full_gallery TINYINT(1) NOT NULL DEFAULT 0');
@@ -95,6 +101,31 @@ async function ensureSchema() {
   } catch (err) {
     console.error('ensure order download access:', err.message);
   }
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS products (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      admin_id INT NOT NULL,
+      name VARCHAR(150) NOT NULL,
+      description VARCHAR(500) NULL,
+      price DECIMAL(10,2) NOT NULL DEFAULT 0,
+      active TINYINT(1) NOT NULL DEFAULT 1,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS order_products (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      order_id INT NOT NULL,
+      product_id INT NULL,
+      name VARCHAR(150) NOT NULL,
+      quantity INT NOT NULL DEFAULT 1,
+      unit_price DECIMAL(10,2) NOT NULL DEFAULT 0,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+    )
+  `);
   await pool.query(`
     CREATE TABLE IF NOT EXISTS watermark_settings (
       admin_id INT PRIMARY KEY,

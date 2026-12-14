@@ -158,6 +158,14 @@ body {
   padding: 8px;
 }
 
+.wm-logo-thumb[hidden] {
+  display: none !important;
+}
+
+.watermark-preview-wrap:has(img:not([src])) {
+  display: none;
+}
+
 .field input {
   width: 100%;
   padding: 11px 14px;
@@ -1884,4 +1892,122 @@ body:has(.lightbox:not([hidden])) .whatsapp-float {
 .photographer-card-info span {
   color: var(--text-muted);
   font-size: 0.85rem;
+}
+
+.panel-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+
+.panel-tab {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  padding: 8px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 0.88rem;
+}
+
+.panel-tab:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.panel-tab.active {
+  border-color: var(--accent);
+  color: var(--text);
+  background: rgba(62, 245, 208, 0.1);
+}
+
+.panel-section[hidden] {
+  display: none !important;
+}
+
+.sale-mode-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.sale-mode-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+}
+
+.sale-mode-card h3 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+
+.sale-mode-card p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.sale-mode-card.active {
+  border-color: var(--accent);
+  background: rgba(62, 245, 208, 0.08);
+}
+
+.product-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.product-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.product-row h3 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.product-row p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.product-qty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.product-qty input {
+  width: 84px;
+}
+
+.gallery-mode-hint {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  margin: 8px 0 0;
+}
+
+@media (max-width: 720px) {
+  .sale-mode-grid,
+  .product-row {
+    grid-template-columns: 1fr;
+  }
 }

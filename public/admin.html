@@ -14,7 +14,7 @@
     <nav>
       <a href="admin.html">Galerías</a>
       <a href="admin-photographers.html" id="photographers-nav" style="display:none;">Fotógrafos</a>
-      <a href="admin-watermark.html">Marca de agua</a>
+      <a href="admin-control.html">Panel de control</a>
       <a href="admin-orders.html">Pedidos</a>
       <a href="admin-messages.html" id="messages-nav">Mensajes</a>
       <a href="dashboard.html">Mi cuenta</a>
@@ -62,6 +62,7 @@
         <div class="field" style="margin-top:14px;">
           <label for="gallery-price">Precio por foto (opcional, en tu moneda)</label>
           <input type="number" id="gallery-price" min="0" step="0.01" placeholder="Ej: 1500 (dejar vacío si no vendés fotos)" />
+          <p class="upload-hint">Después podés armar descuentos, paquetes y productos extra en el Panel de control.</p>
         </div>
         <div class="inline-fields" style="margin-top:14px;">
           <label class="checkbox-field">
@@ -77,7 +78,7 @@
   </main>
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
-  <script src="assets/js/api.js?v=20261014-fotos2"></script>
+  <script src="assets/js/api.js?v=20261214-panel"></script>
   <script>
     const session = getSession();
     if (!session) window.location.href = 'login.html';
@@ -137,7 +138,7 @@
               ${g.author ? `<span>${g.author}</span>` : ''}
               <span>${g.photoCount} foto${g.photoCount === 1 ? '' : 's'}</span>
               <span>${g.orderCount || 0} pedido${g.orderCount === 1 ? '' : 's'}</span>
-              ${g.pricePerPhoto ? `<span>$${Number(g.pricePerPhoto).toLocaleString('es-AR')} / foto</span>` : ''}
+              ${typeof formatSaleHint === 'function' && formatSaleHint(g) ? `<span>${formatSaleHint(g)}</span>` : (g.pricePerPhoto ? `<span>$${Number(g.pricePerPhoto).toLocaleString('es-AR')} / foto</span>` : '')}
             </div>
           </div>
           <div class="gallery-row-actions">

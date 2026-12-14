@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Punto Directo Media — Panel de control</title>
+<link rel="stylesheet" href="assets/css/style.css?v=20261214-panel2" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="admin.html" aria-label="Punto Directo">
+      <img src="assets/img/punto-directo.png" alt="Punto Directo" />
+    </a>
+    <nav>
+      <a href="admin.html">Galerías</a>
+      <a href="admin-photographers.html" id="photographers-nav" style="display:none;">Fotógrafos</a>
+      <a href="admin-control.html">Panel de control</a>
+      <a href="admin-orders.html">Pedidos</a>
+      <a href="admin-messages.html" id="messages-nav">Mensajes</a>
+      <a href="dashboard.html">Mi cuenta</a>
+      <a href="#" id="logout-link">Cerrar sesión</a>
+    </nav>
+  </header>
+
+  <main class="admin-page">
+    <a href="admin.html" class="back-link">← Volver a mis galerías</a>
+    <div class="page-header">
+      <h1>Panel de control</h1>
+    </div>
+    <p class="subtitle" style="margin-top:-12px; margin-bottom:18px;">Marca de agua, precios, paquetes y productos extra de tus galerías.</p>
+
+    <div class="panel-tabs" role="tablist">
+      <button type="button" class="panel-tab active" data-tab="watermark">Marca de agua</button>
+      <button type="button" class="panel-tab" data-tab="pricing">Precios y paquetes</button>
+      <button type="button" class="panel-tab" data-tab="products">Productos extra</button>
+    </div>
+
+    <section class="panel-section" id="tab-watermark">
+      <p class="subtitle" style="margin-top:0;">Configuración global. En cada galería solo marcás si se aplica o no. Las originales quedan limpias.</p>
+      <div class="create-panel">
+        <div id="watermark-message" class="message"></div>
+        <form id="watermark-form">
+          <div class="field">
+            <label for="wm-text">Texto</label>
+            <input type="text" id="wm-text" maxlength="48" placeholder="Punto Directo Media" />
+          </div>
+          <div class="inline-fields" style="margin-top:14px;">
+            <div class="field">
+              <label for="wm-design">Diseño</label>
+              <select id="wm-design">
+                <option value="text">Solo texto</option>
+                <option value="logo">Solo logo</option>
+                <option value="both">Logo + texto</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="wm-pattern">Patrón</label>
+              <select id="wm-pattern">
+                <option value="diagonal">Diagonal</option>
+                <option value="tile">Mosaico</option>
+                <option value="center">Al centro</option>
+                <option value="corners">En las esquinas</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="wm-texture">Textura</label>
+              <select id="wm-texture">
+                <option value="soft">Suave</option>
+                <option value="strong">Marcada</option>
+                <option value="outline">Contorno</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" style="margin-top:14px;">
+            <label for="wm-logo">Subir logo / sello (PNG, JPG o WEBP)</label>
+            <input type="file" id="wm-logo" accept="image/png,image/webp,image/jpeg,.png,.jpg,.jpeg,.webp" />
+            <img id="wm-logo-thumb" class="wm-logo-thumb" alt="Logo elegido" hidden />
+            <p id="wm-logo-status" class="upload-hint" style="margin-top:8px;"></p>
+            <p class="upload-hint">Al elegir el archivo tiene que aparecer tu logo acá arriba y en la vista previa. Después guardá.</p>
+            <label class="checkbox-field" style="margin-top:8px;">
+              <input type="checkbox" id="wm-clear-logo" />
+              Quitar logo actual
+            </label>
+          </div>
+          <div class="watermark-preview-wrap">
+            <img id="wm-preview" alt="Vista previa de la marca de agua" />
+          </div>
+          <div style="margin-top:16px;">
+            <button type="submit" class="primary" id="wm-save-btn" style="width:auto; padding:11px 24px;">Guardar marca de agua</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section class="panel-section" id="tab-pricing" hidden>
+      <p class="subtitle" style="margin-top:0;">Elegí cómo se vende cada galería: por foto suelta (fiesta, evento abierto) o con paquete limitado (casamiento, 15).</p>
+      <div id="pricing-message" class="message"></div>
+      <div id="pricing-list"></div>
+      <p class="empty-state" id="pricing-empty" style="display:none;">Todavía no tenés galerías. Creá una en Galerías y volvé acá para ponerle precio.</p>
+    </section>
+
+    <section class="panel-section" id="tab-products" hidden>
+      <p class="subtitle" style="margin-top:0;">Agregá fotolibros, copias impresas u otros extras. El cliente los suma en el checkout de cualquier galería.</p>
+      <div class="create-panel">
+        <div id="product-message" class="message"></div>
+        <form id="product-form">
+          <div class="field">
+            <label for="product-name">Nombre</label>
+            <input type="text" id="product-name" required maxlength="150" placeholder="Ej: Fotolibro 20x30" />
+          </div>
+          <div class="field" style="margin-top:14px;">
+            <label for="product-description">Descripción (opcional)</label>
+            <input type="text" id="product-description" maxlength="500" placeholder="Ej: Tapa dura, 30 páginas" />
+          </div>
+          <div class="inline-fields" style="margin-top:14px;">
+            <div class="field">
+              <label for="product-price">Precio</label>
+              <input type="number" id="product-price" min="0" step="0.01" required placeholder="Ej: 85000" />
+            </div>
+            <label class="checkbox-field">
+              <input type="checkbox" id="product-active" checked />
+              Disponible
+            </label>
+          </div>
+          <div style="margin-top:16px;">
+            <button type="submit" class="primary" id="product-save-btn" style="width:auto; padding:11px 24px;">Agregar producto</button>
+          </div>
+        </form>
+      </div>
+      <div class="product-list" id="product-list"></div>
+      <p class="empty-state" id="product-empty" style="display:none;">Todavía no cargaste productos extra.</p>
+    </section>
+  </main>
+
+  <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
+  <script src="assets/js/api.js?v=20261214-panel"></script>
+  <script src="assets/js/watermark-admin.js?v=20261204-wmlogo2"></script>
+  <script src="assets/js/control-panel.js?v=20261214-panel"></script>
+  <script>
+    const session = getSession();
+    if (!session) window.location.href = 'login.html';
+
+    document.getElementById('logout-link').addEventListener('click', (e) => {
+      e.preventDefault();
+      clearSession();
+      window.location.href = 'index.html';
+    });
+
+    function showMessage(el, text, type) {
+      el.textContent = text;
+      el.className = `message show ${type}`;
+    }
+
+    (async () => {
+      try {
+        const { user } = await apiRequest('/api/auth/me', { token: session.token });
+        if (!canManagePanel(user)) {
+          window.location.href = 'dashboard.html';
+          return;
+        }
+        applyStaffNav(user);
+        bindWatermarkAdmin(session);
+        bindControlPanel(session);
+      } catch {
+        clearSession();
+        window.location.href = 'login.html';
+      }
+    })();
+  </script>
+</body>
+</html>

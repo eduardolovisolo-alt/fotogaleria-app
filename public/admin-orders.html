@@ -14,7 +14,8 @@
     <nav>
       <a href="admin.html">Galerías</a>
       <a href="admin-photographers.html" id="photographers-nav" style="display:none;">Fotógrafos</a>
-      <a href="admin-watermark.html">Marca de agua</a>
+      <a href="admin-control.html">Panel de control</a>
+      <a href="admin-orders.html">Pedidos</a>
       <a href="admin-messages.html" id="messages-nav">Mensajes</a>
       <a href="dashboard.html">Mi cuenta</a>
       <a href="#" id="logout-link">Cerrar sesión</a>
@@ -81,7 +82,7 @@
   </div>
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
-  <script src="assets/js/api.js?v=20261014-fotos2"></script>
+  <script src="assets/js/api.js?v=20261214-panel"></script>
   <script>
     const session = getSession();
     if (!session) window.location.href = 'login.html';
@@ -208,7 +209,8 @@
               <div class="order-line-body">
                 <p class="meta">${new Date(o.created_at).toLocaleString('es-AR')}</p>
                 <p class="meta">${escapeHtml(o.client_email)}${o.client_phone ? ` · ${escapeHtml(o.client_phone)}` : ''}</p>
-                <p class="meta">${o.photo_count} foto(s)${Number(o.total_amount) ? ` · $${Number(o.total_amount).toLocaleString('es-AR')}` : ''}${discount}${o.access_pin ? ` · PIN ${escapeHtml(o.access_pin)}` : ''}</p>
+                <p class="meta">${o.photo_count} foto(s)${Number(o.extra_photo_count) ? ` · ${o.extra_photo_count} extra` : ''}${Number(o.total_amount) ? ` · $${Number(o.total_amount).toLocaleString('es-AR')}` : ''}${discount}${o.access_pin ? ` · PIN ${escapeHtml(o.access_pin)}` : ''}</p>
+                ${(o.products || []).length ? `<p class="meta">${o.products.map((item) => `${item.quantity} × ${escapeHtml(item.name)}`).join(' · ')}</p>` : ''}
                 <label class="checkbox-field" style="margin-top:12px;">
                   <input type="checkbox" data-full="${o.id}" ${Number(o.full_gallery) ? 'checked' : ''} onclick="event.stopPropagation()" />
                   Incluir toda la galería en la descarga

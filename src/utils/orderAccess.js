@@ -77,6 +77,8 @@ function publicOrderView(order, gallery = {}) {
     photoCount: Number(order.photo_count) || 0,
     totalAmount: Number(order.total_amount) || 0,
     discountPercent: Number(order.discount_percent) || 0,
+    saleMode: order.sale_mode || order.saleMode || '',
+    extraPhotoCount: Number(order.extra_photo_count || order.extraPhotoCount) || 0,
     clientName: order.client_name,
     galleryName: gallery.name || order.gallery_name || '',
     gallerySlug: gallery.slug || order.gallery_slug || '',

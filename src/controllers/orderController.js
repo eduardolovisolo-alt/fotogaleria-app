@@ -20,6 +20,8 @@ const {
 } = require('../utils/orderAccess');
 
 const { sameId } = require('../utils/ids');
+const productModel = require('../models/productModel');
+const { packageHardCap, quoteGalleryOrder } = require('../utils/pricing');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -32,8 +34,20 @@ function clientIp(req) {
   return forwarded || req.ip || '';
 }
 
+function serializeOrderProducts(rows) {
+  return (rows || []).map((row) => ({
+    productId: row.product_id,
+    name: row.name,
+    quantity: Number(row.quantity) || 0,
+    unitPrice: Number(row.unit_price) || 0,
+    total: Math.round((Number(row.quantity) || 0) * (Number(row.unit_price) || 0) * 100) / 100,
+  }));
+}
+
 async function withItems(orders) {
-  const items = await orderModel.findItemsByOrderIds(orders.map((order) => order.id));
+  const ids = orders.map((order) => order.id);
+  const items = await orderModel.findItemsByOrderIds(ids);
+  const productRows = await orderModel.findProductsByOrderIds(ids);
   const photoIds = [...new Set(items.map((item) => item.photo_id))];
   const photos = await photoModel.findByIds(photoIds);
   const signed = await Promise.all(photos.map((photo) => withSignedUrls(photo, false)));
@@ -50,7 +64,16 @@ async function withItems(orders) {
       previewUrl: photo?.previewUrl || photo?.thumbnailUrl || '',
     });
   });
-  return orders.map((order) => ({ ...order, items: byOrder[order.id] || [] }));
+  const productsByOrder = {};
+  productRows.forEach((row) => {
+    productsByOrder[row.order_id] = productsByOrder[row.order_id] || [];
+    productsByOrder[row.order_id].push(row);
+  });
+  return orders.map((order) => ({
+    ...order,
+    items: byOrder[order.id] || [],
+    products: serializeOrderProducts(productsByOrder[order.id] || []),
+  }));
 }
 
 async function photosForOrder(order) {
@@ -87,6 +110,31 @@ async function createOrder(req, res) {
     if (!photoIds.length) {
       return res.status(400).json({ error: 'No seleccionaste ninguna foto todavía.' });
     }
+    const cap = packageHardCap(gallery);
+    if (cap && photoIds.length > cap) {
+      return res.status(400).json({
+        error: `Este paquete incluye ${cap} fotos. Sacá ${photoIds.length - cap} de la selección o configurá un precio de fotos extra.`,
+      });
+    }
+
+    const catalog = await productModel.findByAdmin(gallery.admin_id, { activeOnly: true });
+    const byId = new Map(catalog.map((row) => [Number(row.id), row]));
+    const requested = Array.isArray(req.body.products) ? req.body.products : [];
+    const products = [];
+    for (const line of requested) {
+      const quantity = Math.max(0, parseInt(line.quantity, 10) || 0);
+      if (!quantity) continue;
+      const product = byId.get(Number(line.productId));
+      if (!product) {
+        return res.status(400).json({ error: 'Hay un producto que ya no está disponible.' });
+      }
+      products.push({
+        productId: product.id,
+        name: product.name,
+        quantity,
+        unitPrice: Number(product.price) || 0,
+      });
+    }
 
     const order = await orderModel.create({
       galleryId: gallery.id,
@@ -95,8 +143,8 @@ async function createOrder(req, res) {
       clientEmail: clientEmail.trim(),
       clientPhone: clientPhone ? clientPhone.trim() : null,
       photoIds,
-      pricePerPhoto: gallery.price_per_photo,
-      discountTiers: gallery.discount_tiers,
+      gallery,
+      products,
     });
 
     let photoNames = [];
@@ -126,6 +174,7 @@ async function createOrder(req, res) {
           order,
           gallery,
           photoNames,
+          products: await orderModel.findProductsByOrderIds([order.id]),
           adminUrl: `${appBaseUrl(req)}/admin-gallery.html?slug=${gallery.slug}`,
         });
       }
@@ -136,15 +185,18 @@ async function createOrder(req, res) {
         order,
         gallery,
         photoNames,
+        products: await orderModel.findProductsByOrderIds([order.id]),
         downloadUrl,
       });
     } catch (notifyErr) {
       console.error('order notify error:', notifyErr);
     }
 
+    const quote = quoteGalleryOrder(gallery, photoIds.length, products);
     res.status(201).json({
-      order,
+      order: { ...order, products: quote.products },
       photos: photoNames,
+      products: quote.products,
       galleryName: gallery.name,
       downloadUrl,
       photographerWhatsApp,

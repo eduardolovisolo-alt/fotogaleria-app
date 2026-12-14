@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Punto Directo Media</title>
-<link rel="stylesheet" href="assets/css/style.css?v=20261014-fotos" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261214-panel" />
 </head>
 <body>
   <header class="topbar">
@@ -43,6 +43,7 @@
       <h1 id="gallery-name">Cargando...</h1>
       <p class="gallery-author" id="gallery-author" style="display:none;"></p>
       <p>Elegí tus fotos favoritas tocándolas</p>
+      <p class="gallery-mode-hint" id="gallery-sale-hint" style="display:none;"></p>
       <div class="gallery-toolbar" id="gallery-toolbar" style="display:none;">
         <div class="field photo-search">
           <label for="photo-search">Buscar foto por nombre</label>
@@ -80,7 +81,7 @@
   </div>
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
-  <script src="assets/js/api.js?v=20261014-fotos2"></script>
+  <script src="assets/js/api.js?v=20261214-panel"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const slug = params.get('slug');
@@ -92,8 +93,7 @@
     const clientToken = getClientToken();
     let galleryToken = sessionStorage.getItem(`gallery_token_${slug}`) || null;
     let selectedIds = new Set();
-    let pricePerPhoto = 0;
-    let discountTiers = [];
+    let gallerySettings = {};
 
     function galleryHeaders() {
       return galleryToken ? { 'X-Gallery-Token': galleryToken } : {};
@@ -102,8 +102,7 @@
     async function init() {
       try {
         const { gallery } = await apiRequest(`/api/galleries/${slug}`, { extraHeaders: galleryHeaders() });
-        pricePerPhoto = Number(gallery.pricePerPhoto) || 0;
-        discountTiers = gallery.discountTiers || [];
+        gallerySettings = gallery;
         if (gallery.locked) {
           showLockScreen(gallery.name);
         } else {
@@ -139,6 +138,14 @@
       document.getElementById('gallery-view').style.display = 'block';
       document.getElementById('gallery-name').textContent = gallery.name;
       setAuthor(gallery.author || (gallery.photographer && gallery.photographer.name), gallery.photographer && gallery.photographer.slug);
+      const hint = document.getElementById('gallery-sale-hint');
+      const hintText = typeof formatSaleHint === 'function' ? formatSaleHint(gallery) : '';
+      if (hintText) {
+        hint.textContent = hintText;
+        hint.style.display = 'block';
+      } else {
+        hint.style.display = 'none';
+      }
       if (gallery.photographer && gallery.photographer.whatsappNumber) {
         setStudioWhatsAppNumber(gallery.photographer.whatsappNumber);
       }
@@ -160,8 +167,7 @@
         galleryToken = token;
         sessionStorage.setItem(`gallery_token_${slug}`, token);
         const { gallery } = await apiRequest(`/api/galleries/${slug}`, { extraHeaders: galleryHeaders() });
-        pricePerPhoto = Number(gallery.pricePerPhoto) || 0;
-        discountTiers = gallery.discountTiers || [];
+        gallerySettings = gallery;
         showGallery(gallery);
       } catch (err) {
         messageEl.textContent = err.message;
@@ -363,12 +369,18 @@
       }
       bar.style.display = 'flex';
       document.body.classList.add('has-selection-bar');
-      const quote = typeof quotePhotoOrder === 'function'
-        ? quotePhotoOrder(pricePerPhoto, count, discountTiers)
-        : { total: pricePerPhoto * count, percent: 0 };
+      const quote = typeof quoteGalleryOrder === 'function'
+        ? quoteGalleryOrder(gallerySettings, count)
+        : { grandTotal: 0, percent: 0, extras: 0, mode: 'individual' };
+      let extraText = '';
+      if (quote.mode === 'package') {
+        extraText = quote.extras
+          ? ` · ${quote.included} incluidas + ${quote.extras} extra`
+          : (quote.included ? ` · ${Math.min(count, quote.included)} del paquete` : '');
+      }
       const discountText = quote.percent ? ` (−${quote.percent}%)` : '';
-      const priceText = pricePerPhoto ? ` — $${quote.total.toLocaleString('es-AR')}${discountText}` : '';
-      document.getElementById('selection-count').textContent = `${count} foto${count === 1 ? '' : 's'} seleccionada${count === 1 ? '' : 's'}${priceText}`;
+      const priceText = quote.grandTotal ? ` — $${Number(quote.grandTotal).toLocaleString('es-AR')}${discountText}` : '';
+      document.getElementById('selection-count').textContent = `${count} foto${count === 1 ? '' : 's'} seleccionada${count === 1 ? '' : 's'}${extraText}${priceText}`;
     }
 
     document.getElementById('select-all-btn').addEventListener('click', () => {

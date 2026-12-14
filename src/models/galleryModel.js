@@ -1,5 +1,11 @@
 const pool = require('../config/db');
-const { normalizeDiscountTiers, parseDiscountTiers } = require('../utils/pricing');
+const {
+  normalizeDiscountTiers,
+  parseDiscountTiers,
+  normalizeSaleMode,
+  toPositiveIntOrNull,
+  toMoneyOrNull,
+} = require('../utils/pricing');
 
 function serializeTiers(tiers) {
   const normalized = normalizeDiscountTiers(tiers);
@@ -17,11 +23,15 @@ async function create({
   author,
   applyWatermark,
   discountTiers,
+  saleMode,
+  selectionLimit,
+  extraPhotoPrice,
+  packagePrice,
 }) {
   const [result] = await pool.query(
     `INSERT INTO galleries
-      (admin_id, name, slug, is_public, password_hash, access_username, price_per_photo, author, apply_watermark, discount_tiers)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (admin_id, name, slug, is_public, password_hash, access_username, price_per_photo, author, apply_watermark, discount_tiers, sale_mode, selection_limit, extra_photo_price, package_price)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       adminId,
       name,
@@ -29,10 +39,14 @@ async function create({
       isPublic,
       passwordHash || null,
       accessUsername || null,
-      pricePerPhoto || null,
+      toMoneyOrNull(pricePerPhoto),
       author || null,
       applyWatermark === false ? 0 : 1,
       serializeTiers(discountTiers),
+      normalizeSaleMode(saleMode),
+      toPositiveIntOrNull(selectionLimit),
+      toMoneyOrNull(extraPhotoPrice),
+      toMoneyOrNull(packagePrice),
     ]
   );
   return findById(result.insertId);
@@ -105,6 +119,10 @@ async function update(id, {
   applyWatermark,
   featured,
   discountTiers,
+  saleMode,
+  selectionLimit,
+  extraPhotoPrice,
+  packagePrice,
 }) {
   const fields = [];
   const values = [];
@@ -135,7 +153,7 @@ async function update(id, {
   }
   if (pricePerPhoto !== undefined) {
     fields.push('price_per_photo = ?');
-    values.push(pricePerPhoto || null);
+    values.push(toMoneyOrNull(pricePerPhoto));
   }
   if (author !== undefined) {
     fields.push('author = ?');
@@ -148,6 +166,22 @@ async function update(id, {
   if (discountTiers !== undefined) {
     fields.push('discount_tiers = ?');
     values.push(serializeTiers(discountTiers));
+  }
+  if (saleMode !== undefined) {
+    fields.push('sale_mode = ?');
+    values.push(normalizeSaleMode(saleMode));
+  }
+  if (selectionLimit !== undefined) {
+    fields.push('selection_limit = ?');
+    values.push(toPositiveIntOrNull(selectionLimit));
+  }
+  if (extraPhotoPrice !== undefined) {
+    fields.push('extra_photo_price = ?');
+    values.push(toMoneyOrNull(extraPhotoPrice));
+  }
+  if (packagePrice !== undefined) {
+    fields.push('package_price = ?');
+    values.push(toMoneyOrNull(packagePrice));
   }
   if (featured !== undefined) {
     fields.push('featured = ?');

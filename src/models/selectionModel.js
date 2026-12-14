@@ -31,6 +31,28 @@ async function addAll(galleryId, clientToken) {
   return findByClient(galleryId, clientToken);
 }
 
+async function addUpTo(galleryId, clientToken, limit) {
+  const cap = parseInt(limit, 10);
+  if (!cap || cap < 1) return findByClient(galleryId, clientToken);
+  const current = await findByClient(galleryId, clientToken);
+  if (current.length >= cap) return current.slice(0, cap);
+  const remaining = cap - current.length;
+  const [photos] = await pool.query(
+    `SELECT id FROM photos
+     WHERE gallery_id = ?
+       AND id NOT IN (
+         SELECT photo_id FROM selections WHERE gallery_id = ? AND client_token = ?
+       )
+     ORDER BY id ASC
+     LIMIT ?`,
+    [galleryId, galleryId, clientToken, remaining]
+  );
+  for (const photo of photos) {
+    await add(galleryId, photo.id, clientToken);
+  }
+  return findByClient(galleryId, clientToken);
+}
+
 async function removeAll(galleryId, clientToken) {
   await pool.query(
     'DELETE FROM selections WHERE gallery_id = ? AND client_token = ?',
@@ -51,4 +73,4 @@ async function findByGallery(galleryId) {
   return rows;
 }
 
-module.exports = { add, remove, addAll, removeAll, findByClient, findByGallery };
+module.exports = { add, remove, addAll, addUpTo, removeAll, findByClient, findByGallery };

@@ -6,7 +6,11 @@ const orderModel = require('../models/orderModel');
 const { signToken } = require('../utils/jwt');
 const { uniqueSlug } = require('../utils/slug');
 const { sameId } = require('../utils/ids');
-const { normalizeDiscountTiers, parseDiscountTiers } = require('../utils/pricing');
+const {
+  normalizeDiscountTiers,
+  galleryPricingFromRow,
+} = require('../utils/pricing');
+const productModel = require('../models/productModel');
 const { r2, BUCKET_NAME } = require('../config/r2');
 const { DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const { withSignedUrls } = require('./photoController');
@@ -17,7 +21,20 @@ const { isPublicPhotographer } = require('../middleware/staffMiddleware');
 
 async function createGallery(req, res) {
   try {
-    const { name, isPublic = true, password, accessUsername, pricePerPhoto, author, applyWatermark, discountTiers } = req.body;
+    const {
+      name,
+      isPublic = true,
+      password,
+      accessUsername,
+      pricePerPhoto,
+      author,
+      applyWatermark,
+      discountTiers,
+      saleMode,
+      selectionLimit,
+      extraPhotoPrice,
+      packagePrice,
+    } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'El nombre de la galería es obligatorio.' });
@@ -46,6 +63,10 @@ async function createGallery(req, res) {
       author: author ? String(author).trim().slice(0, 150) : (req.account && req.account.name) || null,
       applyWatermark: applyWatermark !== false,
       discountTiers: normalizeDiscountTiers(discountTiers),
+      saleMode,
+      selectionLimit,
+      extraPhotoPrice,
+      packagePrice,
     });
 
     res.status(201).json({ gallery: toSafeGallery(gallery) });
@@ -101,6 +122,10 @@ async function getGalleryInfo(req, res) {
   const owner = await userModel.findById(gallery.admin_id);
   const ownerApproved = isPublicPhotographer(owner);
   const whatsappNumber = ownerApproved ? await userModel.getWhatsAppForUser(owner) : null;
+  const products = locked
+    ? []
+    : (await productModel.findByAdmin(gallery.admin_id, { activeOnly: true })).map(productModel.serialize);
+  const pricing = galleryPricingFromRow(gallery);
   res.json({
     gallery: {
       id: gallery.id,
@@ -109,14 +134,14 @@ async function getGalleryInfo(req, res) {
       isPublic: !!gallery.is_public,
       locked,
       author: gallery.author || owner?.name || '',
-      pricePerPhoto: gallery.price_per_photo,
-      discountTiers: parseDiscountTiers(gallery.discount_tiers),
+      ...pricing,
       photographer: ownerApproved ? {
         name: owner.name,
         slug: owner.public_slug || '',
         whatsappNumber,
         whatsappDisplay: formatWhatsAppDisplay(whatsappNumber),
       } : null,
+      products,
     },
   });
 }
@@ -171,6 +196,10 @@ async function updateGallery(req, res) {
       author,
       applyWatermark,
       discountTiers,
+      saleMode,
+      selectionLimit,
+      extraPhotoPrice,
+      packagePrice,
     } = req.body;
     let passwordHash;
 
@@ -211,6 +240,10 @@ async function updateGallery(req, res) {
       author: author !== undefined ? String(author || '').trim().slice(0, 150) : undefined,
       applyWatermark,
       discountTiers: discountTiers !== undefined ? normalizeDiscountTiers(discountTiers) : undefined,
+      saleMode,
+      selectionLimit,
+      extraPhotoPrice,
+      packagePrice,
     });
 
     res.json({ gallery: toSafeGallery(updated) });
@@ -256,6 +289,7 @@ async function getSelections(req, res) {
 }
 
 function toSafeGallery(gallery) {
+  const pricing = galleryPricingFromRow(gallery);
   return {
     id: gallery.id,
     name: gallery.name,
@@ -264,11 +298,10 @@ function toSafeGallery(gallery) {
     hasPassword: !!gallery.password_hash,
     accessUsername: gallery.access_username || '',
     coverPhotoId: gallery.cover_photo_id || null,
-    pricePerPhoto: gallery.price_per_photo,
     author: gallery.author || '',
     applyWatermark: gallery.apply_watermark !== 0,
     featured: !!gallery.featured,
-    discountTiers: parseDiscountTiers(gallery.discount_tiers),
+    ...pricing,
     createdAt: gallery.created_at,
   };
 }
