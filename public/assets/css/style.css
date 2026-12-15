@@ -781,6 +781,8 @@ a.secondary:hover {
 
 .client-photo-card {
   position: relative;
+  z-index: 0;
+  isolation: isolate;
   border-radius: 8px;
   overflow: hidden;
   aspect-ratio: 1;
@@ -831,13 +833,18 @@ a.secondary:hover {
   bottom: 0;
   left: 0;
   right: 0;
+  z-index: 850; /* por encima de .img-shield para que el toque no abra el lightbox */
   background: var(--bg-panel);
   border-top: 1px solid var(--border);
   padding: 16px 24px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
   display: flex;
   align-items: center;
   justify-content: space-between;
   max-width: 100%;
+  pointer-events: auto;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
 }
 
 .selection-bar span {
@@ -953,6 +960,11 @@ a.secondary:hover {
 
   .selection-bar {
     padding: 14px 16px;
+    padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .client-page {
+    padding-bottom: 180px;
   }
 }
 
@@ -1124,6 +1136,12 @@ a.secondary:hover {
 
 body.has-selection-bar .whatsapp-float {
   bottom: 90px;
+}
+
+@media (max-width: 600px) {
+  body.has-selection-bar .whatsapp-float {
+    bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 body:has(.lightbox:not([hidden])) .whatsapp-float,
@@ -2170,7 +2188,13 @@ body:has(#package-limit-modal:not([hidden])) .whatsapp-float {
 
   .selection-bar-actions {
     width: 100%;
-    justify-content: flex-end;
+    justify-content: stretch;
+  }
+
+  .selection-bar-actions button {
+    flex: 1;
+    min-height: 48px;
+    touch-action: manipulation;
   }
 }
 
