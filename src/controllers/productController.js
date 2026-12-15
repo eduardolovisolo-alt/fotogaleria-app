@@ -3,7 +3,8 @@ const sharp = require('sharp');
 const { PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 const productModel = require('../models/productModel');
-const { sameId } = require('../utils/ids');
+const galleryModel = require('../models/galleryModel');
+const { sameId, normalizePositiveIds } = require('../utils/ids');
 const { roundMoney } = require('../utils/pricing');
 const { r2, BUCKET_NAME } = require('../config/r2');
 
@@ -32,6 +33,21 @@ async function withImageUrls(row) {
   return product;
 }
 
+async function ownedGalleryIds(adminId, requested) {
+  const galleries = await galleryModel.findByAdmin(adminId);
+  const allowed = new Set(galleries.map((gallery) => Number(gallery.id)));
+  return normalizePositiveIds(requested).filter((id) => allowed.has(id));
+}
+
+async function withAssignments(row, galleryIds) {
+  const product = await withImageUrls(row);
+  if (!product) return null;
+  product.galleryIds = Array.isArray(galleryIds)
+    ? galleryIds
+    : await productModel.findGalleryIdsByProduct(product.id);
+  return product;
+}
+
 async function deleteStoredImages(keys) {
   if (!BUCKET_NAME) return;
   await Promise.all(productModel.parseImageKeys(keys).map((key) => (
@@ -42,7 +58,12 @@ async function deleteStoredImages(keys) {
 async function listMine(req, res) {
   try {
     const products = await productModel.findByAdmin(req.user.sub);
-    res.json({ products: await Promise.all(products.map(withImageUrls)) });
+    const galleryMap = await productModel.mapGalleryIdsByProductIds(products.map((row) => row.id));
+    res.json({
+      products: await Promise.all(products.map((row) => (
+        withAssignments(row, galleryMap.get(Number(row.id)) || [])
+      ))),
+    });
   } catch (err) {
     console.error('listProducts error:', err);
     res.status(500).json({ error: 'Error al listar los productos.' });
@@ -63,7 +84,9 @@ async function createProduct(req, res) {
       price: roundMoney(req.body.price),
       active: req.body.active !== false,
     });
-    res.status(201).json({ product: await withImageUrls(product) });
+    const galleryIds = await ownedGalleryIds(req.user.sub, req.body.galleryIds);
+    await productModel.setProductGalleries(product.id, galleryIds);
+    res.status(201).json({ product: await withAssignments(product, galleryIds) });
   } catch (err) {
     console.error('createProduct error:', err);
     res.status(500).json({ error: 'Error al crear el producto.' });
@@ -93,7 +116,12 @@ async function updateProduct(req, res) {
       price: req.body.price !== undefined ? req.body.price : undefined,
       active: req.body.active,
     });
-    res.json({ product: await withImageUrls(updated) });
+    let galleryIds;
+    if (req.body.galleryIds !== undefined) {
+      galleryIds = await ownedGalleryIds(req.user.sub, req.body.galleryIds);
+      await productModel.setProductGalleries(product.id, galleryIds);
+    }
+    res.json({ product: await withAssignments(updated, galleryIds) });
   } catch (err) {
     console.error('updateProduct error:', err);
     res.status(500).json({ error: 'Error al actualizar el producto.' });

@@ -117,7 +117,7 @@ async function createOrder(req, res) {
       });
     }
 
-    const catalog = await productModel.findByAdmin(gallery.admin_id, { activeOnly: true });
+    const catalog = await productModel.findByGallery(gallery.id, { activeOnly: true });
     const byId = new Map(catalog.map((row) => [Number(row.id), row]));
     const requested = Array.isArray(req.body.products) ? req.body.products : [];
     const products = [];

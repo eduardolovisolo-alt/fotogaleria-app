@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const { roundMoney } = require('../utils/pricing');
+const { normalizePositiveIds } = require('../utils/ids');
 const {
   MAX_PRODUCT_IMAGES,
   parseImageKeys,
@@ -96,6 +97,90 @@ async function deleteById(id) {
   await pool.query('DELETE FROM products WHERE id = ?', [id]);
 }
 
+function groupIds(rows, keyField, valueField, knownIds) {
+  const map = new Map(knownIds.map((id) => [Number(id), []]));
+  for (const row of rows) {
+    const key = Number(row[keyField]);
+    const list = map.get(key);
+    if (list) list.push(row[valueField]);
+    else map.set(key, [row[valueField]]);
+  }
+  return map;
+}
+
+async function mapGalleryIdsByProductIds(productIds) {
+  const ids = normalizePositiveIds(productIds);
+  if (!ids.length) return new Map();
+  const placeholders = ids.map(() => '?').join(',');
+  const [rows] = await pool.query(
+    `SELECT product_id, gallery_id FROM gallery_products WHERE product_id IN (${placeholders})`,
+    ids
+  );
+  return groupIds(rows, 'product_id', 'gallery_id', ids);
+}
+
+async function mapProductIdsByGalleryIds(galleryIds) {
+  const ids = normalizePositiveIds(galleryIds);
+  if (!ids.length) return new Map();
+  const placeholders = ids.map(() => '?').join(',');
+  const [rows] = await pool.query(
+    `SELECT gallery_id, product_id FROM gallery_products WHERE gallery_id IN (${placeholders})`,
+    ids
+  );
+  return groupIds(rows, 'gallery_id', 'product_id', ids);
+}
+
+async function findByGallery(galleryId, { activeOnly = false } = {}) {
+  const [rows] = await pool.query(
+    `SELECT p.* FROM products p
+     INNER JOIN gallery_products gp ON gp.product_id = p.id
+     WHERE gp.gallery_id = ? ${activeOnly ? 'AND p.active = 1' : ''}
+     ORDER BY p.sort_order ASC, p.id ASC`,
+    [galleryId]
+  );
+  return rows;
+}
+
+async function findProductIdsByGallery(galleryId) {
+  const [rows] = await pool.query(
+    'SELECT product_id FROM gallery_products WHERE gallery_id = ?',
+    [galleryId]
+  );
+  return rows.map((row) => row.product_id);
+}
+
+async function findGalleryIdsByProduct(productId) {
+  const [rows] = await pool.query(
+    'SELECT gallery_id FROM gallery_products WHERE product_id = ?',
+    [productId]
+  );
+  return rows.map((row) => row.gallery_id);
+}
+
+async function setGalleryProducts(galleryId, productIds) {
+  const ids = normalizePositiveIds(productIds);
+  await pool.query('DELETE FROM gallery_products WHERE gallery_id = ?', [galleryId]);
+  if (!ids.length) return ids;
+  const placeholders = ids.map(() => '(?, ?)').join(', ');
+  await pool.query(
+    `INSERT INTO gallery_products (gallery_id, product_id) VALUES ${placeholders}`,
+    ids.flatMap((productId) => [galleryId, productId])
+  );
+  return ids;
+}
+
+async function setProductGalleries(productId, galleryIds) {
+  const ids = normalizePositiveIds(galleryIds);
+  await pool.query('DELETE FROM gallery_products WHERE product_id = ?', [productId]);
+  if (!ids.length) return ids;
+  const placeholders = ids.map(() => '(?, ?)').join(', ');
+  await pool.query(
+    `INSERT INTO gallery_products (gallery_id, product_id) VALUES ${placeholders}`,
+    ids.flatMap((galleryId) => [galleryId, productId])
+  );
+  return ids;
+}
+
 module.exports = {
   MAX_PRODUCT_IMAGES,
   parseImageKeys,
@@ -105,6 +190,13 @@ module.exports = {
   findById,
   findByAdmin,
   findByIds,
+  findByGallery,
+  findProductIdsByGallery,
+  findGalleryIdsByProduct,
+  mapGalleryIdsByProductIds,
+  mapProductIdsByGalleryIds,
+  setGalleryProducts,
+  setProductGalleries,
   update,
   deleteById,
 };
