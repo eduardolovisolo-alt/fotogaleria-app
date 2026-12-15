@@ -5,7 +5,7 @@ const selectionModel = require('../models/selectionModel');
 const orderModel = require('../models/orderModel');
 const { signToken } = require('../utils/jwt');
 const { uniqueSlug } = require('../utils/slug');
-const { sameId } = require('../utils/ids');
+const { sameId, normalizePositiveIds } = require('../utils/ids');
 const {
   normalizeDiscountTiers,
   galleryPricingFromRow,
@@ -80,11 +80,17 @@ async function createGallery(req, res) {
 async function listMyGalleries(req, res) {
   try {
     const galleries = await galleryModel.findByAdmin(req.user.sub);
+    const productMap = await productModel.mapProductIdsByGalleryIds(galleries.map((g) => g.id));
     const withCounts = await Promise.all(
       galleries.map(async (g) => {
         const photos = await photoModel.findByGallery(g.id);
         const orders = await orderModel.findByGallery(g.id);
-        return { ...toSafeGallery(g), photoCount: photos.length, orderCount: orders.length };
+        return {
+          ...toSafeGallery(g),
+          photoCount: photos.length,
+          orderCount: orders.length,
+          productIds: productMap.get(Number(g.id)) || [],
+        };
       })
     );
     res.json({ galleries: withCounts });
@@ -126,7 +132,7 @@ async function getGalleryInfo(req, res) {
   const products = locked
     ? []
     : await Promise.all(
-      (await productModel.findByAdmin(gallery.admin_id, { activeOnly: true })).map(withImageUrls)
+      (await productModel.findByGallery(gallery.id, { activeOnly: true })).map(withImageUrls)
     );
   const pricing = galleryPricingFromRow(gallery);
   res.json({
@@ -203,6 +209,7 @@ async function updateGallery(req, res) {
       selectionLimit,
       extraPhotoPrice,
       packagePrice,
+      productIds,
     } = req.body;
     let passwordHash;
 
@@ -249,7 +256,17 @@ async function updateGallery(req, res) {
       packagePrice,
     });
 
-    res.json({ gallery: toSafeGallery(updated) });
+    let assignedIds;
+    if (productIds !== undefined) {
+      const catalog = await productModel.findByAdmin(req.user.sub);
+      const allowed = new Set(catalog.map((row) => Number(row.id)));
+      assignedIds = normalizePositiveIds(productIds).filter((id) => allowed.has(id));
+      await productModel.setGalleryProducts(updated.id, assignedIds);
+    } else {
+      assignedIds = await productModel.findProductIdsByGallery(updated.id);
+    }
+
+    res.json({ gallery: { ...toSafeGallery(updated), productIds: assignedIds } });
   } catch (err) {
     console.error('updateGallery error:', err);
     res.status(500).json({ error: 'Error al actualizar la galería.' });

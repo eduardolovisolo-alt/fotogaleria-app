@@ -118,6 +118,28 @@ async function ensureSchema() {
   `);
   await addColumn('ALTER TABLE products ADD COLUMN image_keys TEXT NULL');
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS gallery_products (
+      gallery_id INT NOT NULL,
+      product_id INT NOT NULL,
+      PRIMARY KEY (gallery_id, product_id),
+      FOREIGN KEY (gallery_id) REFERENCES galleries(id) ON DELETE CASCADE,
+      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+    )
+  `);
+  try {
+    const [[{ count }]] = await pool.query('SELECT COUNT(*) AS count FROM gallery_products');
+    if (!Number(count)) {
+      await pool.query(`
+        INSERT IGNORE INTO gallery_products (gallery_id, product_id)
+        SELECT g.id, p.id
+        FROM products p
+        JOIN galleries g ON g.admin_id = p.admin_id
+      `);
+    }
+  } catch (err) {
+    console.error('ensure gallery products:', err.message);
+  }
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS order_products (
       id INT AUTO_INCREMENT PRIMARY KEY,
       order_id INT NOT NULL,

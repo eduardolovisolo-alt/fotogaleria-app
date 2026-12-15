@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Punto Directo Media — Panel de control</title>
-<link rel="stylesheet" href="assets/css/style.css?v=20261214-offer" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261215-gallery-products" />
 </head>
 <body>
   <header class="topbar">
@@ -93,14 +93,14 @@
     </section>
 
     <section class="panel-section" id="tab-pricing" hidden>
-      <p class="subtitle" style="margin-top:0;">Elegí cómo se vende cada galería: por foto suelta (fiesta, evento abierto) o con paquete limitado (casamiento, 15).</p>
+      <p class="subtitle" style="margin-top:0;">Elegí cómo se vende cada galería y qué productos extra se ofrecen en ella.</p>
       <div id="pricing-message" class="message"></div>
       <div id="pricing-list"></div>
       <p class="empty-state" id="pricing-empty" style="display:none;">Todavía no tenés galerías. Creá una en Galerías y volvé acá para ponerle precio.</p>
     </section>
 
     <section class="panel-section" id="tab-products" hidden>
-      <p class="subtitle" style="margin-top:0;">Agregá fotolibros, copias impresas u otros extras. Se ven en la galería del cliente, con foto o carrusel, y se suman al confirmar el pedido.</p>
+      <p class="subtitle" style="margin-top:0;">Agregá fotolibros, copias impresas u otros extras. Después elegí en qué galerías se ofrecen. El cliente los ve con foto o carrusel y los suma al confirmar el pedido.</p>
       <div class="create-panel">
         <div id="product-message" class="message"></div>
         <form id="product-form">
@@ -128,6 +128,11 @@
               Disponible
             </label>
           </div>
+          <div class="field" style="margin-top:14px;">
+            <label>Galerías donde se ofrece</label>
+            <div id="product-galleries" class="gallery-product-picks"></div>
+            <p class="upload-hint">Tildá las galerías en las que este producto se puede pedir. Si no tildás ninguna, no aparece hasta que lo actives en Precios y paquetes.</p>
+          </div>
           <div style="margin-top:16px;">
             <button type="submit" class="primary" id="product-save-btn" style="width:auto; padding:11px 24px;">Agregar producto</button>
           </div>
@@ -141,7 +146,7 @@
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
   <script src="assets/js/api.js?v=20261214-offer"></script>
   <script src="assets/js/watermark-admin.js?v=20261204-wmlogo2"></script>
-  <script src="assets/js/control-panel.js?v=20261214-offer"></script>
+  <script src="assets/js/control-panel.js?v=20261215-gallery-products"></script>
   <script>
     const session = getSession();
     if (!session) window.location.href = 'login.html';

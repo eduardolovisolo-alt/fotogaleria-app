@@ -1,6 +1,12 @@
 function bindControlPanel(session) {
   if (!session) return;
 
+  let panelGalleries = [];
+  let panelProducts = [];
+  let editingProductId = null;
+  let pendingProductFiles = [];
+  let existingProductImages = [];
+
   const tabs = Array.from(document.querySelectorAll('.panel-tab'));
   const sections = {
     watermark: document.getElementById('tab-watermark'),
@@ -35,6 +41,59 @@ function bindControlPanel(session) {
       min: document.getElementById(`${prefix}-min-${i}`).value,
       percent: document.getElementById(`${prefix}-pct-${i}`).value,
     }));
+  }
+
+  function selectedGalleryProductIds(galleryId) {
+    const card = document.querySelector(`[data-gallery="${galleryId}"]`);
+    if (!card) return [];
+    return Array.from(card.querySelectorAll('[data-gallery-product]:checked')).map((el) => Number(el.value));
+  }
+
+  function selectedProductGalleryIds() {
+    return Array.from(document.querySelectorAll('[data-product-gallery]:checked')).map((el) => Number(el.value));
+  }
+
+  function galleryNamesForProduct(product) {
+    const ids = new Set((product.galleryIds || []).map(Number));
+    const names = panelGalleries.filter((gallery) => ids.has(Number(gallery.id))).map((gallery) => gallery.name);
+    if (!names.length) return 'Ninguna galería';
+    if (names.length <= 2) return names.join(', ');
+    return `${names.length} galerías`;
+  }
+
+  function renderGalleryProductPicks(gallery) {
+    if (!panelProducts.length) {
+      return '<p class="upload-hint" style="margin-top:16px;">Todavía no hay productos extra. Cargalos en Productos extra y volvé a activarlos acá.</p>';
+    }
+    const assigned = new Set((gallery.productIds || []).map(Number));
+    return `
+      <p class="subtitle" style="margin:16px 0 8px;">Productos extra en esta galería</p>
+      <div class="gallery-product-picks">
+        ${panelProducts.map((product) => `
+          <label class="checkbox-field">
+            <input type="checkbox" data-gallery-product value="${product.id}" ${assigned.has(Number(product.id)) ? 'checked' : ''} />
+            ${product.name}${product.active ? '' : ' (oculto)'}
+          </label>
+        `).join('')}
+      </div>
+      <p class="upload-hint">Solo los tildados se ven en esta galería y se pueden pedir al confirmar.</p>
+    `;
+  }
+
+  function renderProductGalleryPicks(selectedIds) {
+    const box = document.getElementById('product-galleries');
+    if (!box) return;
+    const selected = new Set((selectedIds || []).map(Number));
+    if (!panelGalleries.length) {
+      box.innerHTML = '<p class="upload-hint">Todavía no tenés galerías. Creá una y después asigná este producto.</p>';
+      return;
+    }
+    box.innerHTML = panelGalleries.map((gallery) => `
+      <label class="checkbox-field">
+        <input type="checkbox" data-product-gallery value="${gallery.id}" ${selected.has(Number(gallery.id)) ? 'checked' : ''} />
+        ${gallery.name}
+      </label>
+    `).join('');
   }
 
   function renderGalleryCard(gallery) {
@@ -97,6 +156,7 @@ function bindControlPanel(session) {
           </div>
           <p class="upload-hint">Si dejás el extra vacío, el cliente no puede elegir más fotos que las del paquete.</p>
         </div>
+        ${renderGalleryProductPicks(gallery)}
         <button type="button" class="secondary" data-save="${gallery.id}" style="margin-top:16px;">Guardar esta galería</button>
       </details>
     `;
@@ -111,25 +171,40 @@ function bindControlPanel(session) {
     });
   }
 
-  async function loadGalleries() {
+  function paintGalleries() {
     const list = document.getElementById('pricing-list');
     const empty = document.getElementById('pricing-empty');
+    empty.style.display = panelGalleries.length ? 'none' : 'block';
+    list.innerHTML = panelGalleries.map(renderGalleryCard).join('');
+    list.querySelectorAll('.sale-mode-card').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const card = btn.closest('[data-gallery]');
+        setMode(card, btn.dataset.mode);
+      });
+    });
+    list.querySelectorAll('[data-save]').forEach((btn) => {
+      btn.addEventListener('click', () => saveGallery(Number(btn.dataset.save)));
+    });
+  }
+
+  async function loadPanel(openGalleryId) {
     try {
-      const { galleries } = await apiRequest('/api/galleries', { token: session.token });
-      empty.style.display = galleries.length ? 'none' : 'block';
-      list.innerHTML = galleries.map(renderGalleryCard).join('');
-      list.querySelectorAll('.sale-mode-card').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const card = btn.closest('[data-gallery]');
-          setMode(card, btn.dataset.mode);
-        });
-      });
-      list.querySelectorAll('[data-save]').forEach((btn) => {
-        btn.addEventListener('click', () => saveGallery(Number(btn.dataset.save)));
-      });
+      const [{ galleries }, { products }] = await Promise.all([
+        apiRequest('/api/galleries', { token: session.token }),
+        apiRequest('/api/products', { token: session.token }),
+      ]);
+      panelGalleries = galleries || [];
+      panelProducts = products || [];
+      paintGalleries();
+      renderProducts(panelProducts);
+      if (openGalleryId) {
+        const next = document.querySelector(`[data-gallery="${openGalleryId}"]`);
+        if (next) next.open = true;
+      }
+      if (!editingProductId) renderProductGalleryPicks([]);
     } catch (err) {
       if (typeof showMessage === 'function') {
-        showMessage(document.getElementById('pricing-message'), err.message, 'error');
+        showMessage(document.getElementById('pricing-message') || document.getElementById('product-message'), err.message, 'error');
       }
     }
   }
@@ -156,15 +231,14 @@ function bindControlPanel(session) {
       body.pricePerPhoto = document.getElementById(`${prefix}-price`).value;
       body.discountTiers = readTiers(prefix);
     }
+    body.productIds = selectedGalleryProductIds(id);
     try {
       await apiRequest(`/api/galleries/${id}`, {
         method: 'PUT',
         token: session.token,
         body,
       });
-      await loadGalleries();
-      const next = document.querySelector(`[data-gallery="${id}"]`);
-      if (next) next.open = true;
+      await loadPanel(id);
       const savedMessage = document.getElementById(`${prefix}-message`);
       if (typeof showMessage === 'function' && savedMessage) {
         showMessage(savedMessage, 'Configuración guardada.', 'success');
@@ -189,7 +263,7 @@ function bindControlPanel(session) {
         ${thumb}
         <div>
           <h3>${product.name}${product.active ? '' : ' <span class="badge private">Oculto</span>'}</h3>
-          <p>${product.description || ''} · $${money(product.price)}${(product.imageUrls || []).length ? ` · ${product.imageUrls.length} foto${product.imageUrls.length === 1 ? '' : 's'}` : ''}</p>
+          <p>${product.description || ''} · $${money(product.price)}${(product.imageUrls || []).length ? ` · ${product.imageUrls.length} foto${product.imageUrls.length === 1 ? '' : 's'}` : ''} · ${galleryNamesForProduct(product)}</p>
         </div>
         <button type="button" class="secondary" data-edit="${product.id}">Editar</button>
         <button type="button" class="secondary" data-delete-product="${product.id}">Eliminar</button>
@@ -203,10 +277,6 @@ function bindControlPanel(session) {
       btn.addEventListener('click', () => deleteProduct(btn.dataset.deleteProduct));
     });
   }
-
-  let editingProductId = null;
-  let pendingProductFiles = [];
-  let existingProductImages = [];
 
   function renderProductImagePreviews() {
     const box = document.getElementById('product-image-previews');
@@ -248,7 +318,7 @@ function bindControlPanel(session) {
         url: (product.imageUrls || [])[i] || '',
       }));
       renderProductImagePreviews();
-      loadProducts();
+      loadPanel();
     } catch (err) {
       if (typeof showMessage === 'function') {
         showMessage(document.getElementById('product-message'), err.message, 'error');
@@ -271,6 +341,7 @@ function bindControlPanel(session) {
     document.getElementById('product-images').value = '';
     document.getElementById('product-save-btn').textContent = 'Guardar cambios';
     renderProductImagePreviews();
+    renderProductGalleryPicks(product.galleryIds || []);
     showTab('products');
     document.getElementById('product-name').focus();
   }
@@ -283,17 +354,7 @@ function bindControlPanel(session) {
     document.getElementById('product-active').checked = true;
     document.getElementById('product-save-btn').textContent = 'Agregar producto';
     renderProductImagePreviews();
-  }
-
-  async function loadProducts() {
-    try {
-      const { products } = await apiRequest('/api/products', { token: session.token });
-      renderProducts(products);
-    } catch (err) {
-      if (typeof showMessage === 'function') {
-        showMessage(document.getElementById('product-message'), err.message, 'error');
-      }
-    }
+    renderProductGalleryPicks([]);
   }
 
   async function deleteProduct(id) {
@@ -301,7 +362,7 @@ function bindControlPanel(session) {
     try {
       await apiRequest(`/api/products/${id}`, { method: 'DELETE', token: session.token });
       if (Number(editingProductId) === Number(id)) resetProductForm();
-      loadProducts();
+      loadPanel();
     } catch (err) {
       if (typeof showMessage === 'function') {
         showMessage(document.getElementById('product-message'), err.message, 'error');
@@ -339,6 +400,7 @@ function bindControlPanel(session) {
       description: document.getElementById('product-description').value.trim(),
       price: document.getElementById('product-price').value,
       active: document.getElementById('product-active').checked,
+      galleryIds: selectedProductGalleryIds(),
     };
     try {
       let productId = editingProductId;
@@ -353,7 +415,7 @@ function bindControlPanel(session) {
       if (typeof showMessage === 'function') {
         showMessage(messageEl, 'Producto guardado.', 'success');
       }
-      loadProducts();
+      loadPanel();
     } catch (err) {
       if (typeof showMessage === 'function') {
         showMessage(messageEl, err.message, 'error');
@@ -363,6 +425,5 @@ function bindControlPanel(session) {
     }
   });
 
-  loadGalleries();
-  loadProducts();
+  loadPanel();
 }

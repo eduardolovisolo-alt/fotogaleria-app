@@ -108,6 +108,14 @@ CREATE TABLE IF NOT EXISTS products (
   FOREIGN KEY (admin_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS gallery_products (
+  gallery_id INT NOT NULL,
+  product_id INT NOT NULL,
+  PRIMARY KEY (gallery_id, product_id),
+  FOREIGN KEY (gallery_id) REFERENCES galleries(id) ON DELETE CASCADE,
+  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS order_products (
   id INT AUTO_INCREMENT PRIMARY KEY,
   order_id INT NOT NULL,
