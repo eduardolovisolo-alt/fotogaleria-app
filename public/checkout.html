@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Punto Directo Media — Confirmar selección</title>
-<link rel="stylesheet" href="assets/css/style.css?v=20261214-offer" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261215-qty" />
 </head>
 <body>
   <header class="topbar">
@@ -178,29 +178,45 @@
         box.innerHTML = '';
         return;
       }
-      box.innerHTML = `<h2 style="margin:0 0 10px; font-size:1rem;">Productos extra</h2>` + availableProducts.map((product) => {
+      box.innerHTML = `<h2 class="products-box-title">Productos extra</h2>` + availableProducts.map((product) => {
+        const qty = Number(productQty[product.id]) || 0;
         const thumb = (product.imageUrls && product.imageUrls[0])
           ? `<img src="${product.imageUrls[0]}" alt="${product.name || ''}" />`
-          : '';
+          : '<div class="product-qty-placeholder" aria-hidden="true"></div>';
         return `
         <div class="product-qty">
-          ${thumb}
-          <div>
-            <strong>${product.name}</strong>
-            ${product.description ? `<p class="meta" style="margin:2px 0 0;">${product.description}</p>` : ''}
-            <p class="meta" style="margin:2px 0 0;">$${Number(product.price).toLocaleString('es-AR')}</p>
+          <div class="product-qty-main">
+            ${thumb}
+            <div class="product-qty-info">
+              <strong>${product.name}</strong>
+              ${product.description ? `<p class="meta">${product.description}</p>` : ''}
+              <p class="product-qty-price">$${Number(product.price).toLocaleString('es-AR')}</p>
+            </div>
           </div>
-          <label>
-            Cantidad
-            <input type="number" min="0" step="1" value="${productQty[product.id] || 0}" data-product="${product.id}" />
-          </label>
+          <div class="product-qty-stepper">
+            <span class="product-qty-label">Cantidad</span>
+            <div class="qty-stepper">
+              <button type="button" class="qty-btn" data-delta="-1" data-product="${product.id}" aria-label="Restar">−</button>
+              <input type="number" min="0" step="1" inputmode="numeric" value="${qty}" data-product="${product.id}" aria-label="Cantidad de ${product.name || 'producto'}" />
+              <button type="button" class="qty-btn" data-delta="1" data-product="${product.id}" aria-label="Sumar">+</button>
+            </div>
+          </div>
         </div>
       `;
       }).join('');
-      box.querySelectorAll('[data-product]').forEach((input) => {
-        input.addEventListener('input', () => {
-          productQty[input.dataset.product] = Math.max(0, parseInt(input.value, 10) || 0);
-          renderTotal();
+      function setQty(id, value) {
+        productQty[id] = Math.max(0, parseInt(value, 10) || 0);
+        const input = box.querySelector(`input[data-product="${id}"]`);
+        if (input) input.value = productQty[id];
+        renderTotal();
+      }
+      box.querySelectorAll('input[data-product]').forEach((input) => {
+        input.addEventListener('input', () => setQty(input.dataset.product, input.value));
+      });
+      box.querySelectorAll('.qty-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.product;
+          setQty(id, (Number(productQty[id]) || 0) + Number(btn.dataset.delta));
         });
       });
     }
