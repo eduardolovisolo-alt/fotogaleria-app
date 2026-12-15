@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Punto Directo Media — Panel de galerías</title>
-<link rel="stylesheet" href="assets/css/style.css?v=20261014-fotos2" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261215-share" />
 </head>
 <body>
   <header class="topbar">
@@ -79,6 +79,8 @@
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
   <script src="assets/js/api.js?v=20261214-panel"></script>
+  <script src="assets/js/qrcode.js"></script>
+  <script src="assets/js/gallery-share.js?v=20261215-share"></script>
   <script>
     const session = getSession();
     if (!session) window.location.href = 'login.html';
@@ -143,6 +145,7 @@
           </div>
           <div class="gallery-row-actions">
             ${window.__isAdminUser ? `<label class="checkbox-field"><input type="checkbox" data-feature="${g.id}" ${g.featured ? 'checked' : ''} /> Home</label>` : ''}
+            <button class="secondary" data-share-gallery="${g.slug}" data-share-name="${g.name.replace(/"/g, '&quot;')}">Compartir</button>
             <a class="secondary" href="admin-orders.html?slug=${encodeURIComponent(g.slug)}">Pedidos</a>
             <a class="secondary" href="admin-gallery.html?slug=${encodeURIComponent(g.slug)}">Administrar</a>
             <button class="secondary" data-id="${g.id}" data-action="delete">Eliminar</button>
@@ -151,6 +154,13 @@
         listEl.appendChild(row);
       });
 
+      listEl.querySelectorAll('[data-share-gallery]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (typeof openGalleryShareModal === 'function') {
+            openGalleryShareModal({ slug: btn.dataset.shareGallery, name: btn.dataset.shareName });
+          }
+        });
+      });
       listEl.querySelectorAll('[data-action="delete"]').forEach((btn) => {
         btn.addEventListener('click', () => deleteGallery(btn.dataset.id));
       });

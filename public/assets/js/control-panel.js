@@ -104,6 +104,7 @@ function bindControlPanel(session) {
       <details class="settings-fold" data-gallery="${gallery.id}">
         <summary>${gallery.name} <span class="meta" style="font-weight:400; color:var(--text-muted); font-size:0.82rem;">${typeof formatSaleHint === 'function' ? formatSaleHint(gallery) : ''}</span></summary>
         <div class="message" id="${prefix}-message"></div>
+        ${typeof galleryShareMarkup === 'function' ? galleryShareMarkup(gallery) : ''}
         <div class="sale-mode-grid">
           <button type="button" class="sale-mode-card ${mode === 'individual' ? 'active' : ''}" data-mode="individual" data-id="${gallery.id}">
             <h3>Venta individual</h3>
@@ -185,6 +186,7 @@ function bindControlPanel(session) {
     list.querySelectorAll('[data-save]').forEach((btn) => {
       btn.addEventListener('click', () => saveGallery(Number(btn.dataset.save)));
     });
+    if (typeof bindGalleryShare === 'function') bindGalleryShare(list);
   }
 
   async function loadPanel(openGalleryId) {

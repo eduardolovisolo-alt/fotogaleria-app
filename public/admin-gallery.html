@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Punto Directo Media — Administrar galería</title>
-<link rel="stylesheet" href="assets/css/style.css?v=20261214-detalle" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261215-share" />
 </head>
 <body>
   <header class="topbar">
@@ -29,10 +29,7 @@
       <a id="orders-header-link" href="admin-orders.html" class="secondary" style="margin-left:auto;">Ver pedidos</a>
     </div>
 
-    <div class="share-box">
-      <input type="text" id="share-link" readonly />
-      <button class="secondary" id="copy-link-btn">Copiar</button>
-    </div>
+    <div id="gallery-share-box"></div>
 
     <details class="settings-fold">
       <summary>Configuración de acceso</summary>
@@ -109,6 +106,8 @@
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
   <script src="assets/js/api.js?v=20261214-panel"></script>
+  <script src="assets/js/qrcode.js"></script>
+  <script src="assets/js/gallery-share.js?v=20261215-share"></script>
   <script>
     const session = getSession();
     if (!session) window.location.href = 'login.html';
@@ -159,7 +158,11 @@
       badge.textContent = gallery.isPublic ? 'Pública' : 'Privada';
       badge.className = `badge ${gallery.isPublic ? 'public' : 'private'}`;
 
-      document.getElementById('share-link').value = `${window.location.origin}/gallery.html?slug=${gallery.slug}`;
+      const shareBox = document.getElementById('gallery-share-box');
+      if (shareBox && typeof galleryShareMarkup === 'function') {
+        shareBox.innerHTML = galleryShareMarkup(gallery);
+        if (typeof bindGalleryShare === 'function') bindGalleryShare(shareBox);
+      }
       document.getElementById('settings-public').checked = gallery.isPublic;
       document.getElementById('settings-private-fields').style.display = gallery.isPublic ? 'none' : 'block';
       document.getElementById('settings-username').value = gallery.accessUsername || '';
@@ -167,15 +170,6 @@
       document.getElementById('apply-watermark').checked = gallery.applyWatermark !== false;
       document.getElementById('orders-header-link').href = `admin-orders.html?slug=${encodeURIComponent(gallery.slug)}`;
     }
-
-    document.getElementById('copy-link-btn').addEventListener('click', () => {
-      const input = document.getElementById('share-link');
-      input.select();
-      navigator.clipboard.writeText(input.value);
-      const btn = document.getElementById('copy-link-btn');
-      btn.textContent = '¡Copiado!';
-      setTimeout(() => { btn.textContent = 'Copiar'; }, 1500);
-    });
 
     document.getElementById('settings-public').addEventListener('change', (e) => {
       document.getElementById('settings-private-fields').style.display = e.target.checked ? 'none' : 'block';

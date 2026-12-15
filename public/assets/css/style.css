@@ -659,6 +659,104 @@ a.secondary:hover {
   outline: none;
 }
 
+.gallery-share {
+  margin: 4px 0 18px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.gallery-share-title {
+  margin: 0 0 10px;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.gallery-share .share-box,
+.gallery-share-link {
+  margin-bottom: 12px;
+}
+
+.gallery-share-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.gallery-share-qr {
+  width: 132px;
+  height: 132px;
+  padding: 8px;
+  background: #fff;
+  border-radius: 10px;
+  flex: 0 0 auto;
+}
+
+.gallery-share-qr svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.gallery-share-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 168px;
+  flex: 1;
+}
+
+.gallery-share-actions a,
+.gallery-share-actions button {
+  text-align: center;
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.gallery-share-actions [hidden] {
+  display: none !important;
+}
+
+.gallery-share-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(6, 8, 18, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.gallery-share-modal[hidden] {
+  display: none;
+}
+
+.gallery-share-modal-card {
+  width: min(520px, 100%);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px;
+  max-height: 90vh;
+  overflow: auto;
+}
+
+.gallery-share-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.gallery-share-modal-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
 .client-page {
   max-width: 1000px;
   margin: 0 auto;
@@ -832,6 +930,20 @@ a.secondary:hover {
   .share-box button {
     order: 2;
     width: 100%;
+  }
+
+  .gallery-share-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .gallery-share-qr {
+    margin: 0 auto;
+  }
+
+  .gallery-share-actions {
+    width: 100%;
+    min-width: 0;
   }
 
   .gallery-grid {
