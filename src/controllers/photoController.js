@@ -8,6 +8,7 @@ const galleryModel = require('../models/galleryModel');
 const { watermarkBuffer } = require('../utils/watermark');
 const { settingsForAdmin } = require('./watermarkController');
 const { contentDisposition } = require('../utils/orderAccess');
+const { isFreeDownloadEnabled } = require('../utils/galleryDownload');
 
 const THUMBNAIL_WIDTH = 400;
 const PREVIEW_WIDTH = 1600;
@@ -165,6 +166,23 @@ async function signedOriginalDownloadUrl(photo, ttlSeconds = DOWNLOAD_URL_TTL_SE
   );
 }
 
+async function downloadGalleryPhoto(req, res) {
+  try {
+    if (!isFreeDownloadEnabled(req.gallery) && !req.isGalleryOwner) {
+      return res.status(403).json({ error: 'Esta galería no permite descargar las originales.' });
+    }
+    const photo = await photoModel.findById(req.params.photoId);
+    if (!photo || Number(photo.gallery_id) !== Number(req.gallery.id)) {
+      return res.status(404).json({ error: 'Foto no encontrada.' });
+    }
+    const url = await signedOriginalDownloadUrl(photo, 10 * 60);
+    res.redirect(url);
+  } catch (err) {
+    console.error('downloadGalleryPhoto error:', err);
+    res.status(500).json({ error: 'Error al descargar la foto.' });
+  }
+}
+
 async function withDownloadUrls(photo) {
   const [thumbnailUrl, downloadUrl] = await Promise.all([
     getSignedUrl(
@@ -188,6 +206,7 @@ module.exports = {
   uploadPhoto,
   listPhotos,
   deletePhoto,
+  downloadGalleryPhoto,
   withSignedUrls,
   withDownloadUrls,
   signedOriginalDownloadUrl,

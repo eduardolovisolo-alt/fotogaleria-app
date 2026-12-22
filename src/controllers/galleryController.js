@@ -19,6 +19,7 @@ const userModel = require('../models/userModel');
 const { catalogItem } = require('./photographerController');
 const { formatWhatsAppDisplay } = require('../utils/whatsapp');
 const { isPublicPhotographer } = require('../middleware/staffMiddleware');
+const { isFreeDownloadEnabled } = require('../utils/galleryDownload');
 
 async function createGallery(req, res) {
   try {
@@ -35,6 +36,7 @@ async function createGallery(req, res) {
       selectionLimit,
       extraPhotoPrice,
       packagePrice,
+      allowFreeDownload,
     } = req.body;
 
     if (!name || !name.trim()) {
@@ -68,6 +70,7 @@ async function createGallery(req, res) {
       selectionLimit,
       extraPhotoPrice,
       packagePrice,
+      allowFreeDownload,
     });
 
     res.status(201).json({ gallery: toSafeGallery(gallery) });
@@ -129,7 +132,7 @@ async function getGalleryInfo(req, res) {
   const owner = await userModel.findById(gallery.admin_id);
   const ownerApproved = isPublicPhotographer(owner);
   const whatsappNumber = ownerApproved ? await userModel.getWhatsAppForUser(owner) : null;
-  const products = locked
+  const products = locked || isFreeDownloadEnabled(gallery)
     ? []
     : await Promise.all(
       (await productModel.findByGallery(gallery.id, { activeOnly: true })).map(withImageUrls)
@@ -144,6 +147,7 @@ async function getGalleryInfo(req, res) {
       locked,
       author: gallery.author || owner?.name || '',
       ...pricing,
+      allowFreeDownload: isFreeDownloadEnabled(gallery),
       photographer: ownerApproved ? {
         name: owner.name,
         slug: owner.public_slug || '',
@@ -209,6 +213,7 @@ async function updateGallery(req, res) {
       selectionLimit,
       extraPhotoPrice,
       packagePrice,
+      allowFreeDownload,
       productIds,
     } = req.body;
     let passwordHash;
@@ -254,6 +259,7 @@ async function updateGallery(req, res) {
       selectionLimit,
       extraPhotoPrice,
       packagePrice,
+      allowFreeDownload,
     });
 
     let assignedIds;
@@ -321,6 +327,7 @@ function toSafeGallery(gallery) {
     author: gallery.author || '',
     applyWatermark: gallery.apply_watermark !== 0,
     featured: !!gallery.featured,
+    allowFreeDownload: isFreeDownloadEnabled(gallery),
     ...pricing,
     createdAt: gallery.created_at,
   };

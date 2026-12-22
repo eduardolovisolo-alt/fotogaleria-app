@@ -22,6 +22,7 @@ const {
 const { sameId } = require('../utils/ids');
 const productModel = require('../models/productModel');
 const { packageHardCap, quoteGalleryOrder } = require('../utils/pricing');
+const { isFreeDownloadEnabled, FREE_DOWNLOAD_ORDER_ERROR } = require('../utils/galleryDownload');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -97,6 +98,9 @@ async function photoBelongsToOrder(order, photoId) {
 async function createOrder(req, res) {
   try {
     const gallery = req.gallery;
+    if (isFreeDownloadEnabled(gallery)) {
+      return res.status(400).json({ error: FREE_DOWNLOAD_ORDER_ERROR });
+    }
     const { clientToken, clientName, clientEmail, clientPhone } = req.body;
 
     if (!clientToken || !clientName || !clientEmail) {

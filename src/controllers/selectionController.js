@@ -1,11 +1,15 @@
 const selectionModel = require('../models/selectionModel');
 const photoModel = require('../models/photoModel');
 const { packageHardCap } = require('../utils/pricing');
+const { isFreeDownloadEnabled, FREE_DOWNLOAD_ORDER_ERROR } = require('../utils/galleryDownload');
 
 async function toggleSelection(req, res) {
   try {
     const { photoId, clientToken, selected } = req.body;
 
+    if (isFreeDownloadEnabled(req.gallery)) {
+      return res.status(400).json({ error: FREE_DOWNLOAD_ORDER_ERROR });
+    }
     if (!photoId || !clientToken) {
       return res.status(400).json({ error: 'Falta photoId o clientToken.' });
     }
@@ -54,6 +58,9 @@ async function getMySelections(req, res) {
 async function setAllSelections(req, res) {
   try {
     const { clientToken, selected } = req.body;
+    if (isFreeDownloadEnabled(req.gallery)) {
+      return res.status(400).json({ error: FREE_DOWNLOAD_ORDER_ERROR });
+    }
     if (!clientToken) {
       return res.status(400).json({ error: 'Falta clientToken.' });
     }

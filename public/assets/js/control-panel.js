@@ -105,6 +105,17 @@ function bindControlPanel(session) {
         <summary>${gallery.name} <span class="meta" style="font-weight:400; color:var(--text-muted); font-size:0.82rem;">${typeof formatSaleHint === 'function' ? formatSaleHint(gallery) : ''}</span></summary>
         <div class="message" id="${prefix}-message"></div>
         ${typeof galleryShareMarkup === 'function' ? galleryShareMarkup(gallery) : ''}
+        <div class="free-download-box ${gallery.allowFreeDownload ? 'active' : ''}">
+          <div>
+            <h3>Descarga libre</h3>
+            <p>${gallery.allowFreeDownload
+              ? 'Quienes entren a la galería pueden bajar las originales, una por una o todas juntas, sin elegir ni pagar. Los precios y productos extra quedan ocultos.'
+              : 'Habilitalo si no hace falta que elijan fotos, paguen ni esperen que liberes el pedido. Van a poder bajar la galería o cada foto al toque.'}</p>
+          </div>
+          <button type="button" class="${gallery.allowFreeDownload ? 'primary' : 'secondary'}" data-free-download="${gallery.id}" data-enabled="${gallery.allowFreeDownload ? '1' : '0'}">
+            ${gallery.allowFreeDownload ? 'Desactivar descarga' : 'Habilitar descarga'}
+          </button>
+        </div>
         <div class="sale-mode-grid">
           <button type="button" class="sale-mode-card ${mode === 'individual' ? 'active' : ''}" data-mode="individual" data-id="${gallery.id}">
             <h3>Venta individual</h3>
@@ -186,6 +197,9 @@ function bindControlPanel(session) {
     list.querySelectorAll('[data-save]').forEach((btn) => {
       btn.addEventListener('click', () => saveGallery(Number(btn.dataset.save)));
     });
+    list.querySelectorAll('[data-free-download]').forEach((btn) => {
+      btn.addEventListener('click', () => toggleFreeDownload(Number(btn.dataset.freeDownload), btn.dataset.enabled !== '1'));
+    });
     if (typeof bindGalleryShare === 'function') bindGalleryShare(list);
   }
 
@@ -207,6 +221,33 @@ function bindControlPanel(session) {
     } catch (err) {
       if (typeof showMessage === 'function') {
         showMessage(document.getElementById('pricing-message') || document.getElementById('product-message'), err.message, 'error');
+      }
+    }
+  }
+
+  async function toggleFreeDownload(id, enable) {
+    const prefix = `g${id}`;
+    const messageEl = document.getElementById(`${prefix}-message`);
+    try {
+      await apiRequest(`/api/galleries/${id}`, {
+        method: 'PUT',
+        token: session.token,
+        body: { allowFreeDownload: enable },
+      });
+      await loadPanel(id);
+      const savedMessage = document.getElementById(`${prefix}-message`);
+      if (typeof showMessage === 'function' && savedMessage) {
+        showMessage(
+          savedMessage,
+          enable
+            ? 'Descarga libre activada. Quienes entren a la galería pueden bajar las originales sin pedido.'
+            : 'Descarga libre desactivada. La galería volvió al flujo de selección y pedido.',
+          'success'
+        );
+      }
+    } catch (err) {
+      if (typeof showMessage === 'function') {
+        showMessage(messageEl, err.message, 'error');
       }
     }
   }

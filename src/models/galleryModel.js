@@ -27,11 +27,12 @@ async function create({
   selectionLimit,
   extraPhotoPrice,
   packagePrice,
+  allowFreeDownload,
 }) {
   const [result] = await pool.query(
     `INSERT INTO galleries
-      (admin_id, name, slug, is_public, password_hash, access_username, price_per_photo, author, apply_watermark, discount_tiers, sale_mode, selection_limit, extra_photo_price, package_price)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      (admin_id, name, slug, is_public, password_hash, access_username, price_per_photo, author, apply_watermark, discount_tiers, sale_mode, selection_limit, extra_photo_price, package_price, allow_free_download)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       adminId,
       name,
@@ -47,6 +48,7 @@ async function create({
       toPositiveIntOrNull(selectionLimit),
       toMoneyOrNull(extraPhotoPrice),
       toMoneyOrNull(packagePrice),
+      allowFreeDownload ? 1 : 0,
     ]
   );
   return findById(result.insertId);
@@ -123,6 +125,7 @@ async function update(id, {
   selectionLimit,
   extraPhotoPrice,
   packagePrice,
+  allowFreeDownload,
 }) {
   const fields = [];
   const values = [];
@@ -182,6 +185,10 @@ async function update(id, {
   if (packagePrice !== undefined) {
     fields.push('package_price = ?');
     values.push(toMoneyOrNull(packagePrice));
+  }
+  if (allowFreeDownload !== undefined) {
+    fields.push('allow_free_download = ?');
+    values.push(allowFreeDownload ? 1 : 0);
   }
   if (featured !== undefined) {
     fields.push('featured = ?');

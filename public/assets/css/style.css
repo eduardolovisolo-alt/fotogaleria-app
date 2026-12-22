@@ -509,6 +509,14 @@ a.secondary {
   display: inline-block;
 }
 
+button.secondary[hidden],
+a.secondary[hidden],
+button.primary[hidden],
+a.primary[hidden],
+a.lightbox-select[hidden] {
+  display: none !important;
+}
+
 button.secondary:hover,
 a.secondary:hover {
   border-color: var(--accent);
@@ -828,6 +836,29 @@ a.secondary:hover {
   color: var(--on-accent);
 }
 
+a.select-indicator {
+  text-decoration: none;
+}
+
+.client-photo-card.download-mode .select-indicator {
+  color: var(--on-accent);
+  background: rgba(12, 12, 24, 0.82);
+  border-color: var(--accent-2);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+body.free-download #select-all-btn,
+body.free-download #bar-select-all-btn,
+body.free-download #continue-btn {
+  display: none !important;
+}
+
+body.free-download #toolbar-download-all-btn,
+body.free-download #bar-download-all-btn {
+  min-width: 11.5rem;
+}
+
 .selection-bar {
   position: fixed;
   bottom: 0;
@@ -1039,6 +1070,12 @@ a.secondary:hover {
 
 .lightbox-select.selected {
   background: var(--success);
+}
+
+a.lightbox-select {
+  display: inline-block;
+  text-decoration: none;
+  text-align: center;
 }
 
 .lightbox-nav {
@@ -2108,7 +2145,8 @@ body:has(#package-limit-modal:not([hidden])) .whatsapp-float {
   margin-top: 16px;
 }
 
-.gallery-toolbar button.secondary {
+.gallery-toolbar button.secondary,
+.gallery-toolbar button.primary {
   width: auto;
 }
 
@@ -2300,6 +2338,52 @@ body:has(#package-limit-modal:not([hidden])) .whatsapp-float {
 .sale-mode-card.active {
   border-color: var(--accent);
   background: rgba(62, 245, 208, 0.08);
+}
+
+.free-download-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.free-download-box h3 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+
+.free-download-box p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.free-download-box button {
+  flex-shrink: 0;
+  width: auto;
+  padding: 10px 18px;
+}
+
+.free-download-box.active {
+  border-color: var(--accent-2);
+  background: rgba(62, 245, 208, 0.08);
+}
+
+@media (max-width: 700px) {
+  .free-download-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .free-download-box button {
+    width: 100%;
+  }
 }
 
 .product-list {

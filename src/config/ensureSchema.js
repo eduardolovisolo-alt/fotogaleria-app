@@ -47,6 +47,7 @@ async function ensureSchema() {
   await addColumn('ALTER TABLE galleries ADD COLUMN selection_limit INT NULL');
   await addColumn('ALTER TABLE galleries ADD COLUMN extra_photo_price DECIMAL(10,2) NULL');
   await addColumn('ALTER TABLE galleries ADD COLUMN package_price DECIMAL(10,2) NULL');
+  await addColumn('ALTER TABLE galleries ADD COLUMN allow_free_download TINYINT(1) NOT NULL DEFAULT 0');
   await addColumn('ALTER TABLE users ADD COLUMN order_auto_delete_days INT NULL');
   await addColumn('ALTER TABLE users ADD COLUMN whatsapp_number VARCHAR(20) NULL');
   await addColumn("ALTER TABLE users ADD COLUMN photographer_status ENUM('pending', 'approved', 'rejected') NULL");
