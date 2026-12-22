@@ -347,8 +347,15 @@ function quoteGalleryOrder(gallery, photoCount, productLines) {
   return { ...photos, products, productsTotal, grandTotal: roundMoney(photos.total + productsTotal) };
 }
 
+function isFreeDownloadEnabled(gallery) {
+  if (!gallery) return false;
+  const value = gallery.allowFreeDownload ?? gallery.allow_free_download;
+  return value === true || value === 1 || value === '1';
+}
+
 function formatSaleHint(gallery) {
   const pricing = galleryPricingFrom(gallery);
+  let hint = '';
   if (pricing.saleMode === 'package') {
     const included = pricing.selectionLimit
       ? `Paquete de ${pricing.selectionLimit} foto${pricing.selectionLimit === 1 ? '' : 's'}`
@@ -357,14 +364,18 @@ function formatSaleHint(gallery) {
     const extras = pricing.extraPhotoPrice
       ? ` · extras $${formatMoneyAR(pricing.extraPhotoPrice)}`
       : ' · sin extras';
-    return `${included}${pack}${extras}`;
+    hint = `${included}${pack}${extras}`;
+  } else if (pricing.pricePerPhoto) {
+    const tiers = parseDiscountTiers(pricing.discountTiers);
+    const disc = tiers.length
+      ? ` · ${tiers.map((t) => `${t.percent}% desde ${t.min}`).join(', ')}`
+      : '';
+    hint = `$${formatMoneyAR(pricing.pricePerPhoto)} / foto${disc}`;
   }
-  if (!pricing.pricePerPhoto) return '';
-  const tiers = parseDiscountTiers(pricing.discountTiers);
-  const disc = tiers.length
-    ? ` · ${tiers.map((t) => `${t.percent}% desde ${t.min}`).join(', ')}`
-    : '';
-  return `$${formatMoneyAR(pricing.pricePerPhoto)} / foto${disc}`;
+  if (isFreeDownloadEnabled(gallery)) {
+    return hint ? `Descarga libre · ${hint}` : 'Descarga libre';
+  }
+  return hint;
 }
 
 function packageQuotaFrom(gallery, selectedCount) {
@@ -402,6 +413,7 @@ window.galleryPricingFrom = galleryPricingFrom;
 window.packageQuotaFrom = packageQuotaFrom;
 window.crossedPackageIncluded = crossedPackageIncluded;
 window.formatSaleHint = formatSaleHint;
+window.isFreeDownloadEnabled = isFreeDownloadEnabled;
 window.formatMoneyAR = formatMoneyAR;
 
 function getClientToken() {

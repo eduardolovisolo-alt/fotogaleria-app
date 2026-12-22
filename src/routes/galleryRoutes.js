@@ -6,7 +6,7 @@ const orderController = require('../controllers/orderController');
 const watermarkController = require('../controllers/watermarkController');
 const { protect } = require('../middleware/authMiddleware');
 const { requireStaff } = require('../middleware/staffMiddleware');
-const { loadGallery, requireGalleryAccess } = require('../middleware/galleryAccessMiddleware');
+const { loadGallery, requireGalleryAccess, acceptGalleryAccessQuery } = require('../middleware/galleryAccessMiddleware');
 const upload = require('../middleware/uploadMiddleware');
 const { verifyToken } = require('../utils/jwt');
 const { sameId } = require('../utils/ids');
@@ -54,6 +54,13 @@ router.delete(
 router.get('/:slug', loadGallery, checkGalleryAccessFlag, galleryController.getGalleryInfo);
 router.post('/:slug/unlock', loadGallery, galleryController.unlockGallery);
 router.get('/:slug/photos', loadGallery, requireGalleryAccess, photoController.listPhotos);
+router.get(
+  '/:slug/photos/:photoId/file',
+  loadGallery,
+  acceptGalleryAccessQuery,
+  requireGalleryAccess,
+  photoController.downloadGalleryPhoto
+);
 router.post('/:slug/selections/all', loadGallery, requireGalleryAccess, selectionController.setAllSelections);
 router.post('/:slug/selections', loadGallery, requireGalleryAccess, selectionController.toggleSelection);
 router.get('/:slug/selections/mine', loadGallery, requireGalleryAccess, selectionController.getMySelections);

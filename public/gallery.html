@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Punto Directo Media</title>
-<link rel="stylesheet" href="assets/css/style.css?v=20261215-bar" />
+<link rel="stylesheet" href="assets/css/style.css?v=20261222-dl2" />
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
       <a href="index.html" class="back-link">← Volver a galerías</a>
       <h1 id="gallery-name">Cargando...</h1>
       <p class="gallery-author" id="gallery-author" style="display:none;"></p>
-      <p>Elegí tus fotos favoritas tocándolas</p>
+      <p id="gallery-intro">Elegí tus fotos favoritas tocándolas</p>
       <p class="gallery-mode-hint" id="gallery-sale-hint" style="display:none;"></p>
       <div class="package-quota" id="package-quota" hidden></div>
       <section class="product-showcase" id="product-showcase" hidden>
@@ -58,6 +58,7 @@
           <input type="search" id="photo-search" placeholder="Ej: IMG_09128" autocomplete="off" />
         </div>
         <button type="button" class="secondary" id="select-all-btn">Seleccionar todas</button>
+        <button type="button" class="primary" id="toolbar-download-all-btn" hidden>Descargar todas</button>
       </div>
     </div>
 
@@ -70,6 +71,7 @@
     <div class="selection-bar-actions">
       <button class="secondary" id="bar-select-all-btn" type="button">Seleccionar todas</button>
       <button class="primary" id="continue-btn" type="button">Continuar al pedido</button>
+      <button class="primary" id="bar-download-all-btn" type="button" hidden>Descargar todas</button>
     </div>
   </div>
 
@@ -83,6 +85,7 @@
       </div>
       <div class="lightbox-actions">
         <button class="lightbox-select" id="lightbox-select" type="button">Seleccionar</button>
+        <a class="lightbox-select lightbox-download" id="lightbox-download" hidden>Descargar original</a>
       </div>
     </div>
     <button class="lightbox-nav lightbox-next" id="lightbox-next" type="button" aria-label="Siguiente">›</button>
@@ -97,7 +100,7 @@
   </div>
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
-  <script src="assets/js/api.js?v=20261214-offer"></script>
+  <script src="assets/js/api.js?v=20261222-dl"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const slug = params.get('slug');
@@ -111,6 +114,49 @@
     let selectedIds = new Set();
     let gallerySettings = {};
     let galleryProducts = [];
+
+    function isFreeDownload() {
+      return typeof isFreeDownloadEnabled === 'function'
+        ? isFreeDownloadEnabled(gallerySettings)
+        : Boolean(gallerySettings && gallerySettings.allowFreeDownload);
+    }
+
+    function galleryFileUrl(photoId) {
+      const path = `/api/galleries/${encodeURIComponent(slug)}/photos/${encodeURIComponent(photoId)}/file`;
+      return galleryToken ? `${path}?access=${encodeURIComponent(galleryToken)}` : path;
+    }
+
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function downloadAllPhotos(photos) {
+      const list = photos || allPhotos;
+      const buttons = [
+        document.getElementById('toolbar-download-all-btn'),
+        document.getElementById('bar-download-all-btn'),
+      ].filter(Boolean);
+      const countEl = document.getElementById('selection-count');
+      const previousCount = countEl ? countEl.textContent : '';
+      buttons.forEach((btn) => {
+        btn.disabled = true;
+      });
+      for (let i = 0; i < list.length; i += 1) {
+        const iframe = document.createElement('iframe');
+        iframe.style.display = 'none';
+        iframe.src = galleryFileUrl(list[i].id);
+        document.body.appendChild(iframe);
+        if (countEl) {
+          countEl.textContent = `Descargando ${i + 1} de ${list.length}…`;
+        }
+        await sleep(900);
+        setTimeout(() => iframe.remove(), 8000);
+      }
+      buttons.forEach((btn) => {
+        btn.disabled = false;
+      });
+      if (countEl) countEl.textContent = previousCount;
+    }
 
     function galleryHeaders() {
       return galleryToken ? { 'X-Gallery-Token': galleryToken } : {};
@@ -269,9 +315,24 @@
       if (gallery.photographer && gallery.photographer.whatsappNumber) {
         setStudioWhatsAppNumber(gallery.photographer.whatsappNumber);
       }
-      await loadSelections();
-      renderPackageQuota();
-      renderProductShowcase(gallery.products || []);
+      document.body.classList.toggle('free-download', isFreeDownload());
+      document.getElementById('gallery-intro').textContent = isFreeDownload()
+        ? 'Podés bajar las originales, una por una o todas juntas. No hace falta elegir ni pagar.'
+        : 'Elegí tus fotos favoritas tocándolas';
+      if (isFreeDownload()) {
+        selectedIds = new Set();
+        document.getElementById('package-quota').hidden = true;
+        document.getElementById('gallery-sale-hint').style.display = 'none';
+        document.getElementById('product-showcase').hidden = true;
+        document.getElementById('select-all-btn').hidden = true;
+        document.getElementById('toolbar-download-all-btn').hidden = false;
+      } else {
+        document.getElementById('select-all-btn').hidden = false;
+        document.getElementById('toolbar-download-all-btn').hidden = true;
+        await loadSelections();
+        renderPackageQuota();
+        renderProductShowcase(gallery.products || []);
+      }
       await loadPhotos();
     }
 
@@ -327,18 +388,26 @@
       galleryGrid.innerHTML = '';
       photos.forEach((photo, index) => {
         const card = document.createElement('div');
-        card.className = `client-photo-card${selectedIds.has(Number(photo.id)) ? ' selected' : ''}`;
+        const downloadMode = isFreeDownload();
+        card.className = `client-photo-card${downloadMode ? ' download-mode' : ''}${!downloadMode && selectedIds.has(Number(photo.id)) ? ' selected' : ''}`;
         card.dataset.id = photo.id;
         card.innerHTML = `
           <img class="protected-photo" src="${photo.thumbnailUrl}" alt="${photo.file_name}" loading="lazy" draggable="false" />
           <div class="img-shield"></div>
-          <button class="select-indicator" title="Seleccionar">✓</button>
+          ${downloadMode
+            ? `<a class="select-indicator download-indicator" href="${galleryFileUrl(photo.id)}" title="Descargar original" aria-label="Descargar original">↓</a>`
+            : '<button class="select-indicator" title="Seleccionar">✓</button>'}
         `;
         card.querySelector('.img-shield').addEventListener('click', () => openLightbox(index));
-        card.querySelector('.select-indicator').addEventListener('click', (e) => {
-          e.stopPropagation();
-          toggleSelect(photo.id, card);
-        });
+        const indicator = card.querySelector('.select-indicator');
+        if (downloadMode) {
+          indicator.addEventListener('click', (e) => e.stopPropagation());
+        } else {
+          indicator.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleSelect(photo.id, card);
+          });
+        }
         galleryGrid.appendChild(card);
       });
       const toolbar = document.getElementById('gallery-toolbar');
@@ -360,6 +429,7 @@
     const lightboxEl = document.getElementById('lightbox');
     const lightboxImg = document.getElementById('lightbox-img');
     const lightboxSelectBtn = document.getElementById('lightbox-select');
+    const lightboxDownloadBtn = document.getElementById('lightbox-download');
 
     function openLightbox(index) {
       currentLightboxIndex = index;
@@ -378,9 +448,17 @@
       if (!photo) return;
       lightboxImg.src = photo.previewUrl || photo.thumbnailUrl;
       lightboxImg.alt = photo.file_name;
-      const isSelected = selectedIds.has(Number(photo.id));
-      lightboxSelectBtn.textContent = isSelected ? '✓ Seleccionada' : 'Seleccionar';
-      lightboxSelectBtn.classList.toggle('selected', isSelected);
+      if (isFreeDownload()) {
+        lightboxSelectBtn.hidden = true;
+        lightboxDownloadBtn.hidden = false;
+        lightboxDownloadBtn.href = galleryFileUrl(photo.id);
+      } else {
+        lightboxSelectBtn.hidden = false;
+        lightboxDownloadBtn.hidden = true;
+        const isSelected = selectedIds.has(Number(photo.id));
+        lightboxSelectBtn.textContent = isSelected ? '✓ Seleccionada' : 'Seleccionar';
+        lightboxSelectBtn.classList.toggle('selected', isSelected);
+      }
     }
 
     function lightboxStep(delta) {
@@ -492,6 +570,27 @@
 
     function updateSelectionBar() {
       const bar = document.getElementById('selection-bar');
+      const continueBtn = document.getElementById('continue-btn');
+      const barSelectAll = document.getElementById('bar-select-all-btn');
+      const barDownloadAll = document.getElementById('bar-download-all-btn');
+      if (isFreeDownload()) {
+        barSelectAll.hidden = true;
+        continueBtn.hidden = true;
+        barDownloadAll.hidden = false;
+        const count = allPhotos.length;
+        if (!count) {
+          bar.style.display = 'none';
+          document.body.classList.remove('has-selection-bar');
+          return;
+        }
+        bar.style.display = 'flex';
+        document.body.classList.add('has-selection-bar');
+        document.getElementById('selection-count').textContent = `${count} original${count === 1 ? '' : 'es'} sin marca de agua`;
+        return;
+      }
+      barSelectAll.hidden = false;
+      continueBtn.hidden = false;
+      barDownloadAll.hidden = true;
       const count = selectedIds.size;
       updateSelectAllButtons();
       renderPackageQuota();
@@ -534,6 +633,12 @@
 
     document.getElementById('continue-btn').addEventListener('click', () => {
       window.location.href = `checkout.html?slug=${encodeURIComponent(slug)}`;
+    });
+    document.getElementById('toolbar-download-all-btn').addEventListener('click', () => {
+      downloadAllPhotos(filteredPhotos());
+    });
+    document.getElementById('bar-download-all-btn').addEventListener('click', () => {
+      downloadAllPhotos(allPhotos);
     });
 
     document.getElementById('package-limit-ok').addEventListener('click', () => {

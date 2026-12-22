@@ -90,7 +90,7 @@
   </main>
 
   <script src="assets/js/whatsapp-studio.js?v=20261014-wa2"></script>
-  <script src="assets/js/api.js?v=20261214-offer"></script>
+  <script src="assets/js/api.js?v=20261222-dl"></script>
   <script>
     const params = new URLSearchParams(window.location.search);
     const slug = params.get('slug');
@@ -118,6 +118,10 @@
       try {
         const { gallery } = await apiRequest(galleryApi, { extraHeaders: galleryHeaders() });
         if (gallery.locked) {
+          window.location.href = galleryPage;
+          return;
+        }
+        if (typeof isFreeDownloadEnabled === 'function' ? isFreeDownloadEnabled(gallery) : gallery.allowFreeDownload) {
           window.location.href = galleryPage;
           return;
         }

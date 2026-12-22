@@ -11,6 +11,13 @@ async function loadGallery(req, res, next) {
   next();
 }
 
+function acceptGalleryAccessQuery(req, res, next) {
+  if (!req.headers['x-gallery-token'] && req.query.access) {
+    req.headers['x-gallery-token'] = String(req.query.access);
+  }
+  next();
+}
+
 function detectGalleryOwner(req) {
   const gallery = req.gallery;
   const authHeader = req.headers.authorization || '';
@@ -50,4 +57,4 @@ function requireGalleryAccess(req, res, next) {
   }
 }
 
-module.exports = { loadGallery, requireGalleryAccess };
+module.exports = { loadGallery, requireGalleryAccess, acceptGalleryAccessQuery };
